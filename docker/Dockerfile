@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG GO_VERSION=1.26.5
+ARG GO_VERSION=1.26.12
 ARG ALPINE_VERSION=3.24
 
 FROM golang:${GO_VERSION}-bookworm AS build
