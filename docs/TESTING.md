@@ -103,3 +103,16 @@ directory to capture the editor. The runtime tests exercise both backend
 adapters across database reopening, alternative allocation checks, concurrent
 refresh and revision conflicts. Ownership tests cover foreign mappings,
 uncertain writes and file wildcard collisions.
+
+
+The discovery browser workflow runs from the managed-server fixture. It saves
+custom egg IDs and node fallbacks, validates duplicate destinations, links
+manual registrations and checks viewer access, mobile layout and accessibility.
+Set `DISCOVERY_SCREENSHOTS` to an absolute local directory to capture the page.
+
+Resilience tests inject node failures, egg outages, incomplete pagination and
+confirmed deletion/suspension. Runtime tests reopen SQLite and restore lost
+backend routes during a panel outage. The application lifecycle test starts
+the real service with a saved inventory and an unavailable panel, verifies
+liveness and degraded readiness, then verifies recovery after connectivity
+returns. Snapshot tests reject other deployments and configuration revisions.

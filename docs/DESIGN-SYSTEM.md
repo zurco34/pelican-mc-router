@@ -53,3 +53,11 @@ These Chromium captures use synthetic inventory from the [browser tests](TESTING
 | Minecraft Servers | [Light](screenshots/servers-light.png) · [Dark](screenshots/servers-dark.png) · [Mobile](screenshots/servers-mobile.png) |
 | Server details | [Dark](screenshots/details-dark.png) |
 | Desired routes | [Dark](screenshots/routes-dark.png) |
+
+
+The Discovery view reuses the management shell and stacked mobile tables.
+It shows a bounded explanation for each classification or unresolved row,
+with observation timestamps and stale labels. Configuration forms use
+revisioned saves and a separate explicit refresh action. The manual editor
+also supports a linked Pelican UUID. [Discovery previews](DISCOVERY.md#screenshots)
+show the actual rendered view.
