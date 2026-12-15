@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — v1.2.0 candidate
+
+- Redesigned the dashboard and added viewer-authorized server details, inventory and desired-route views.
+- Added a read-only unified inventory API and last successful inventory refresh time.
+- Added shared light, dark and system themes using the existing browser preference key.
+- Added search, filters, numeric sorting, copy controls, keyboard navigation and mobile inventory rows.
+- Applied no-store to management responses and restricted inline dashboard resources with content hashes.
+- Selected Go 1.26.12 for patched CI and container builds while retaining the Go 1.26.5 minimum. Updated go-jose, chi and x/text to address scanner advisories.
+- Fixed intermittent lifecycle test shutdown timeouts by draining responses and closing idle test connections.
+- No database or routing behavior changes. Planned routes do not imply verified proxy state or server availability.
+
 ## 1.1.0 - 2026-08-11
 
 ### Added

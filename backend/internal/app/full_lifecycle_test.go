@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +42,10 @@ func TestRunLifecycleBootstrapSetupRestartAndShutdown(t *testing.T) {
 	})
 
 	address, cancelFirst, firstDone := startLifecycleApp(t)
-	client := &http.Client{Timeout: 2 * time.Second}
+	// Isolate connection reuse from other tests and close idle connections
+	// before checking the application's graceful shutdown deadline.
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{}}
+	t.Cleanup(client.CloseIdleConnections)
 	waitForStatus(t, client, address, "/health", http.StatusOK)
 	waitForStatus(t, client, address, "/ready", http.StatusServiceUnavailable)
 	waitForStatus(t, client, address, "/api/v1/status", http.StatusServiceUnavailable)
@@ -66,6 +70,7 @@ func TestRunLifecycleBootstrapSetupRestartAndShutdown(t *testing.T) {
 	assertLifecycleFile(t, markerPath)
 	waitForStatus(t, client, address, "/api/v1/setup", http.StatusNotFound)
 
+	client.CloseIdleConnections()
 	cancelFirst()
 	waitForLifecycleExit(t, firstDone)
 
@@ -75,6 +80,7 @@ func TestRunLifecycleBootstrapSetupRestartAndShutdown(t *testing.T) {
 	waitForStatus(t, client, address, "/api/v1/setup", http.StatusNotFound)
 	assertLifecycleFile(t, filepath.Join(proxiesDirectory, "pelican-mc-router-server-uuid.yml"))
 
+	client.CloseIdleConnections()
 	cancelSecond()
 	waitForLifecycleExit(t, secondDone)
 }
@@ -128,8 +134,9 @@ func waitForStatus(t *testing.T, client *http.Client, address, path string, want
 	for time.Now().Before(deadline) {
 		response, err := client.Get("http://" + address + path)
 		if err == nil {
+			_, readErr := io.Copy(io.Discard, response.Body)
 			response.Body.Close()
-			if response.StatusCode == want {
+			if readErr == nil && response.StatusCode == want {
 				return
 			}
 		}

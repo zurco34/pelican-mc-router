@@ -39,3 +39,10 @@ func (m *Manager) Routing() RoutingService {
 
 	return m.routing
 }
+
+// Services returns discovery and routing from the same runtime generation.
+func (m *Manager) Services() (DiscoveryService, RoutingService) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.discovery, m.routing
+}

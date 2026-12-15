@@ -3,6 +3,38 @@
 This guide deploys Pelican MC Router with the default and recommended
 `mc-router` backend.
 
+## Management interface (v1.2.0 candidate)
+
+The authenticated overview links to server inventory, individual server details
+and planned routes. These read-only views never initiate a refresh. The browser
+remembers the selected theme on the same origin; clearing site data resets it.
+All existing OIDC and private management-network requirements still apply.
+No database migration or new environment variable is required.
+
+To evaluate the candidate, use the source build below in a separate test
+deployment. Keep the published v1.1.0 image pin for existing deployments.
+Use the patched Go 1.26.12 builder. No frontend build or separate web
+container is needed.
+
+- Forward the verified bearer token to `/dashboard`, all `/dashboard/*`
+  paths and `/api/v1/*`. Preserve the authorization and CSRF headers,
+  `Cache-Control: no-store`, content security policy and referrer policy.
+  Do not rewrite, minify or inject page content at a proxy. Avoid logging
+  per-server paths, response bodies and headers containing credentials.
+- Keep a stable scheme, host and port for browser preferences. Select System
+  to follow OS changes. Blocked storage falls back to page-local selection.
+  Clipboard access requires browser permission and a secure context such
+  as HTTPS or localhost. Plain text remains selectable.
+- The inventory timestamp records successful discovery in the published
+  runtime. A failed reconciliation can leave an older snapshot visible.
+  Reload after a successful refresh. If planning fails, inspect current
+  hostname policies and collisions. Routes remain desired configuration.
+- Roll back by restoring the previous pinned image and configuration after
+  stopping the candidate. Follow the offline backup guidance below before
+  changing images. No v1.2.0 data conversion is needed. The older UI lacks
+  inventory pages, treats System as the OS default and retains explicit
+  light/dark choices. A rollback can reintroduce earlier dependency issues.
+
 ## Architecture
 
 ```text
@@ -394,7 +426,7 @@ Change `PELICAN_MC_ROUTER_BIND_ADDRESS` only when remote API access is
 required and protected by an authenticated reverse proxy or another trusted
 access-control layer.
 
-The `/dashboard` follows the same boundary and must remain private or
+The `/dashboard` page follows the same boundary and must remain private or
 proxy-authenticated. Authorized requests to `/` redirect to `/dashboard` with
 HTTP 307 under the same viewer authorization. Loading the dashboard displays
 cached status and does not itself trigger reconciliation; operators may use the
@@ -404,7 +436,7 @@ The dashboard follows the browser or operating-system light/dark preference
 until the user explicitly selects a theme. That explicit preference is stored
 only in browser `localStorage` and is not sent to the service. Direct public
 dashboard exposure remains unsupported. See
-[ADR-0005](adr/ADR-0005-dashboard-security-model.md) for the dashboard security
+[ADR-0009](adr/ADR-0009-private-inventory-dashboard.md) for the private inventory
 boundary and [ADR-0006](adr/ADR-0006-dashboard-oidc-authorization.md) for OIDC
 viewer and operator authorization.
 

@@ -80,21 +80,37 @@ func (s *Service) Routes(
 		return nil, fmt.Errorf("discover Minecraft servers: %w", err)
 	}
 
+	plan, err := s.PlanFor(ctx, servers)
+	return plan.Routes, err
+}
+
+// DesiredPlan keeps exclusions and generated routes from the same policy read.
+// Excluded is nil when policy storage was unavailable.
+type DesiredPlan struct {
+	Routes   []Route
+	Excluded map[string]bool
+}
+
+// PlanFor applies current policy to a caller's snapshot without rediscovery.
+func (s *Service) PlanFor(ctx context.Context, servers []models.MinecraftServer) (DesiredPlan, error) {
+	plan := DesiredPlan{Excluded: make(map[string]bool)}
 	policies := map[string]routepolicy.Policy{}
 	if s.policies != nil {
 		stored, err := s.policies.List(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("load route policies: %w", err)
+			return DesiredPlan{}, fmt.Errorf("load route policies: %w", err)
 		}
 		for _, policy := range stored {
 			policies[policy.ServerUUID] = policy
+			plan.Excluded[policy.ServerUUID] = policy.Excluded
 		}
 	}
 	routes, err := s.planner.Plan(servers, policies)
 	if err != nil {
-		return nil, fmt.Errorf("plan routes: %w", err)
+		return plan, fmt.Errorf("plan routes: %w", err)
 	}
-	return routes, nil
+	plan.Routes = routes
+	return plan, nil
 }
 
 func buildHostname(
