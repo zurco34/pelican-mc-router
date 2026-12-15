@@ -35,7 +35,13 @@ func (s *Server) inventoryView(ctx context.Context) dashboard.InventoryView {
 		return dashboard.BuildInventory(servers, at, router.DesiredPlan{}, false)
 	}
 	plan, err := planner.PlanFor(ctx, servers)
-	return dashboard.BuildInventory(servers, at, plan, err == nil)
+	view := dashboard.BuildInventory(servers, at, plan, err == nil)
+	if s.discoveryManager != nil && s.discoveryManager.DiscoveryReport().State == "failed" {
+		for i := range view.Servers {
+			view.Servers[i].Stale = true
+		}
+	}
+	return view
 }
 
 func (s *Server) listInventory(w http.ResponseWriter, r *http.Request) {
@@ -67,11 +73,20 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 		}
 		model := dashboardPageModel{Snapshot: snapshot, Page: page, Inventory: s.inventoryView(ctx)}
 		status := http.StatusOK
-		if page == "servers" || page == "details" {
+		if page == "servers" || page == "details" || page == "discovery" {
 			model.ManageServers = s.managedServers != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil &&
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "discovery":
+			if s.discoveryManager != nil {
+				model.Discovery = s.discoveryManager.DiscoveryReport()
+				model.DiscoverySettings, err = s.discoveryManager.DiscoverySettings(ctx)
+				if err != nil {
+					model.StatusUnavailable = true
+					status = 503
+				}
+			}
 		case "overview":
 			model.ManualReconciliationEnabled = s.dashboardRefresh != nil && s.dashboardAuth != nil &&
 				s.dashboardAuth.AuthorizeOperator(ctx, r) == nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil

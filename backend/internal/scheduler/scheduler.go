@@ -26,8 +26,8 @@ func NewTicker() *Ticker {
 
 // Run blocks until the context is cancelled. Scheduled task failures are
 // recoverable: the task is invoked again on the next normal interval. Startup
-// reconciliation is intentionally performed outside the scheduler and remains
-// fatal to application startup.
+// reconciliation runs outside the scheduler. The application can serve private
+// diagnosis and restore a persisted inventory while discovery is unavailable.
 //
 // The task is first executed after one complete interval. Initial runtime
 // setup remains the responsibility of the application startup process.

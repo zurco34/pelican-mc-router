@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"sort"
 	"strings"
 
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -45,6 +44,8 @@ func WithServerConfiguration(policies PolicySource, destinations DestinationReso
 	}
 }
 
+var ErrServerUnresolved = errors.New("changed server remains unresolved in discovery")
+
 var ErrAllocationNotAssigned = errors.New("selected allocation is not assigned to the Pelican server")
 
 type Service struct {
@@ -52,7 +53,10 @@ type Service struct {
 	destinations        DestinationResolver
 	client              PelicanClient
 	wildcardBackendHost string
+	configuration       Configuration
 }
+
+func WithConfiguration(cfg Configuration) Option { return func(s *Service) { s.configuration = cfg } }
 
 func New(client PelicanClient, options ...Option) *Service {
 	service := &Service{
@@ -68,116 +72,23 @@ func New(client PelicanClient, options ...Option) *Service {
 	return service
 }
 
-func (s *Service) Discover(
-	ctx context.Context,
-) ([]models.MinecraftServer, error) {
-	policies := map[string]routepolicy.Policy{}
-	needsAssignments := false
-	if s.policies != nil {
-		saved, err := s.policies.List(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("load server policies: %w", err)
-		}
-		for _, p := range saved {
-			policies[p.ServerUUID] = p
-			needsAssignments = needsAssignments || p.Configuration != nil && p.Configuration.AllocationID > 0
-		}
-	}
-	servers, err := s.listServers(ctx, needsAssignments)
-	if err != nil {
-		return nil, fmt.Errorf("list Pelican servers: %w", err)
-	}
-
-	eggs, err := s.client.ListEggs(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list Pelican eggs: %w", err)
-	}
-
-	eggsByID := make(map[int]pelican.EggResource, len(eggs))
-
-	for _, egg := range eggs {
-		eggsByID[egg.Attributes.ID] = egg
-	}
-
-	allocationLookup := make(map[int]map[int]pelican.AllocationAttributes)
-
-	for _, server := range servers {
-		nodeID := server.Attributes.Node
-
-		if _, ok := allocationLookup[nodeID]; ok {
-			continue
-		}
-
-		allocations, err := s.client.ListNodeAllocations(ctx, nodeID)
-		if err != nil {
-			return nil, fmt.Errorf(
-				"list allocations for node %d: %w",
-				nodeID,
-				err,
-			)
-		}
-
-		nodeAllocations := make(map[int]pelican.AllocationAttributes, len(allocations))
-		for _, allocation := range allocations {
-			nodeAllocations[allocation.Attributes.ID] = allocation.Attributes
-		}
-		allocationLookup[nodeID] = nodeAllocations
-	}
-
-	discovered := make([]models.MinecraftServer, 0)
-
-	for _, server := range servers {
-		policy := policies[server.Attributes.UUID]
-		cfg := policy.Configuration
-		if cfg != nil && cfg.Manual {
-			return nil, errors.New("manual identity conflicts with a Pelican identity")
-		}
-		egg, found := eggsByID[server.Attributes.Egg]
-		if (!found || !isMinecraftEgg(egg)) && (cfg == nil || !cfg.ForceMinecraft) {
-			continue
-		}
-
-		minecraftServer := mapMinecraftServer(server)
-		if cfg != nil {
-			minecraftServer.ConfigurationMode = "override"
-			if cfg.AllocationID > 0 {
-				if !serverHasAllocation(server, cfg.AllocationID) {
-					return nil, ErrAllocationNotAssigned
-				}
-				minecraftServer.AllocationID = cfg.AllocationID
+func (s *Service) Discover(ctx context.Context) ([]models.MinecraftServer, error) {
+	result := s.Scan(ctx, nil)
+	if result.State != "complete" {
+		for _, entry := range result.Entries {
+			if entry.Reason == "allocation_unassigned" {
+				return nil, ErrAllocationNotAssigned
+			}
+			if entry.Reason == "destination_unresolved" {
+				return nil, errors.New("resolve server destination: no wildcard backend host is configured or destination is invalid")
 			}
 		}
-		allocation, found := allocationLookup[minecraftServer.NodeID][minecraftServer.AllocationID]
-		requiresAllocation := cfg == nil || cfg.BackendHost == "" || cfg.BackendPort == 0 || cfg.AllocationID > 0
-		if !found && requiresAllocation {
-			return nil, errors.New("selected server allocation is missing")
+		if result.cause != nil {
+			return nil, fmt.Errorf("discover server inventory: %w", result.cause)
 		}
-		host, port, err := s.destination(ctx, allocation, cfg)
-		if err != nil {
-			return nil, fmt.Errorf("resolve server destination: %w", err)
-		}
-		minecraftServer.BackendIP = host
-		minecraftServer.BackendPort = port
-		discovered = append(discovered, minecraftServer)
+		return nil, result.Err()
 	}
-
-	ids := make([]string, 0)
-	for id, policy := range policies {
-		if policy.Configuration != nil && policy.Configuration.Manual {
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		cfg := policies[id].Configuration
-		host, port, err := s.destination(ctx, pelican.AllocationAttributes{}, cfg)
-		if err != nil {
-			return nil, fmt.Errorf("resolve manual destination: %w", err)
-		}
-		discovered = append(discovered, models.MinecraftServer{UUID: id, Name: cfg.Name, BackendIP: host, BackendPort: port, ConfigurationMode: "manual"})
-	}
-
-	return discovered, nil
+	return result.Servers, nil
 }
 
 func (s *Service) resolveBackendHost(

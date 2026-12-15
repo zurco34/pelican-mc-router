@@ -22,6 +22,7 @@ type Policy struct {
 
 // ServerConfiguration controls the fields that discovery normally derives.
 type ServerConfiguration struct {
+	LinkedUUID     string `json:"linked_uuid,omitempty"`
 	Manual         bool   `json:"manual"`
 	Name           string `json:"name"`
 	BackendHost    string `json:"backend_host"`

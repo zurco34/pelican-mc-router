@@ -141,11 +141,28 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	}
 	inventory := cached.(*Inventory)
 	if err = inventory.Refresh(ctx); err != nil {
+		if inventory.Report().Reason == "duplicate_manual_link" {
+			return ServerChangeResult{}, discovery.ErrServerUnresolved
+		}
 		return ServerChangeResult{}, err
 	}
 	facts, _, err := inventory.Snapshot()
 	if err != nil {
 		return ServerChangeResult{}, err
+	}
+	if (change.Mode == "override" || change.Mode == "manual") && !inventory.TargetResolved(id) {
+		for _, entry := range inventory.Report().Entries {
+			if entry.UUID != id {
+				continue
+			}
+			if entry.Reason == "destination_unresolved" && change.Configuration.BackendHost != "" {
+				return ServerChangeResult{}, router.ErrDestinationDenied
+			}
+			if entry.Reason == "allocation_unassigned" {
+				return ServerChangeResult{}, discovery.ErrAllocationNotAssigned
+			}
+		}
+		return ServerChangeResult{}, discovery.ErrServerUnresolved
 	}
 	if change.Mode == "override" && !slices.ContainsFunc(facts, func(server models.MinecraftServer) bool { return server.UUID == id }) {
 		return ServerChangeResult{}, routepolicy.ErrNotFound
@@ -201,9 +218,20 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 		return ServerChangeResult{}, err
 	}
 
+	r.setReport(inventory.Report())
 	r.publishedRoutes = desired
 	r.manager.Set(inventory, live)
-	r.tracker.CompleteSuccess(stats)
+	if err := r.saveInventory(ctx, inventory, desired); err != nil {
+		r.tracker.CompleteInventoryPersistenceFailure(stats)
+		r.observe()
+		r.record(ctx)
+		return result, fmt.Errorf("persist managed inventory: %w", err)
+	}
+	if inventory.Report().State == "partial" {
+		r.tracker.CompleteDiscoveryIncomplete(stats)
+	} else {
+		r.tracker.CompleteSuccess(stats)
+	}
 	r.observe()
 	r.record(ctx)
 	return result, nil
@@ -219,6 +247,10 @@ func validateServerChange(change ServerChange) error {
 		}
 	}
 	cfg := change.Configuration
+	if cfg.LinkedUUID != "" && (cfg.LinkedUUID == change.ID || change.Mode != "manual" || len(cfg.LinkedUUID) > 128 ||
+		strings.TrimSpace(cfg.LinkedUUID) != cfg.LinkedUUID) {
+		return routepolicy.ErrInvalid
+	}
 	if cfg.AllocationID < 0 || cfg.BackendPort < 0 || cfg.BackendPort > 65535 || len(cfg.BackendHost) > 253 ||
 		strings.IndexFunc(cfg.BackendHost, unicode.IsSpace) >= 0 {
 		return routepolicy.ErrInvalid

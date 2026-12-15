@@ -10,10 +10,13 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
+	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 )
 
 type dashboardPageModel struct {
+	Discovery          discovery.Report
+	DiscoverySettings  discovery.Settings
 	Page               string
 	ManageServers      bool
 	HistoryUnavailable bool

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -198,4 +199,69 @@ func fakePelicanHandler(w http.ResponseWriter, r *http.Request) {
 			"total": 1, "count": 1, "per_page": 1, "current_page": 1, "total_pages": 1,
 		}},
 	})
+}
+
+func TestRunRestoresInventoryWhenPanelIsUnavailable(t *testing.T) {
+	var unavailable atomic.Bool
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unavailable.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fakePelicanHandler(w, r)
+	}))
+	defer panel.Close()
+	dir := t.TempDir()
+	secrets := filepath.Join(dir, "secrets")
+	if err := os.Mkdir(secrets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeLifecycleSecret(t, secrets, "bootstrap-token", lifecycleBootstrapToken)
+	writeLifecycleSecret(t, secrets, "pelican-api-key", "test-pelican-api-key")
+	proxies := filepath.Join(dir, "proxies")
+	configureLifecycleEnvironment(t, lifecycleConfig{
+		DatabasePath: filepath.Join(dir, "data", "state.db"), SecretsDirectory: secrets,
+		ProxiesDirectory: proxies, ReloadMarkerPath: filepath.Join(dir, "control", "reload"),
+		PelicanURL: panel.URL + "/api/application",
+	})
+	address, cancel, done := startLifecycleApp(t)
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	waitForStatus(t, client, address, "/health", 200)
+	body := []byte(fmt.Sprintf(`{"pelican_url":%q,"pelican_secret_name":"pelican-api-key","router_domain":"example.test"}`, panel.URL+"/api/application"))
+	req, err := http.NewRequest(http.MethodPost, "http://"+address+"/api/v1/setup", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+lifecycleBootstrapToken)
+	response, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != 204 {
+		t.Fatalf("setup status %d", response.StatusCode)
+	}
+	waitForStatus(t, client, address, "/ready", 200)
+	client.CloseIdleConnections()
+	cancel()
+	waitForLifecycleExit(t, done)
+	path := filepath.Join(proxies, "pelican-mc-router-server-uuid.yml")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	unavailable.Store(true)
+	address, cancel, done = startLifecycleApp(t)
+	waitForStatus(t, client, address, "/health", 200)
+	waitForStatus(t, client, address, "/ready", 503)
+	assertLifecycleFile(t, path)
+	client.CloseIdleConnections()
+	cancel()
+	waitForLifecycleExit(t, done)
+	unavailable.Store(false)
+	address, cancel, done = startLifecycleApp(t)
+	waitForStatus(t, client, address, "/ready", 200)
+	client.CloseIdleConnections()
+	cancel()
+	waitForLifecycleExit(t, done)
 }

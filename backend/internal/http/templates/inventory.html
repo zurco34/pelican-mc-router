@@ -77,6 +77,7 @@
                 <span class="tile">{{template "icon" "box"}}</span>
                 <div>
                   <a href="/dashboard/servers/{{.UUID}}">{{or .Name .Identifier .UUID}}</a>
+                  {{if .Stale}}<span class="badge unknown">Stale discovery</span>{{end}}
                   <code class="identifier">{{if eq .Mode "manual"}}Manual{{else}}{{or .Identifier "—"}}{{if eq .Mode "override"}} · Override{{end}}{{end}}</code>
                 </div>
               </div>
@@ -138,6 +139,7 @@
       <dt>Server name</dt><dd>{{or .Name "—"}}</dd>
       <dt>UUID</dt><dd>{{template "copy" .UUID}}</dd>
       <dt>Identifier</dt><dd>{{if .Identifier}}{{template "copy" .Identifier}}{{else}}—{{end}}</dd>
+      <dt>Last observed</dt><dd>{{template "time" .DiscoveryAt}}{{if .Stale}} · Stale{{end}}</dd>
       <dt>Configuration mode</dt><dd class="capitalize">{{.Mode}}</dd>
       {{if ne .Mode "manual"}}<dt>Node ID</dt><dd>{{.NodeID}}</dd>
       <dt>Egg ID</dt><dd>{{.EggID}}</dd>

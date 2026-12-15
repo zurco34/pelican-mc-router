@@ -53,6 +53,7 @@ func TestServiceDiscoverFiltersMinecraftServers(t *testing.T) {
 			{
 				Attributes: pelican.ServerAttributes{
 					ID:         1,
+					UUID:       "test-server-1",
 					Name:       "Factorio",
 					Egg:        1,
 					Node:       1,
@@ -62,6 +63,7 @@ func TestServiceDiscoverFiltersMinecraftServers(t *testing.T) {
 			{
 				Attributes: pelican.ServerAttributes{
 					ID:         2,
+					UUID:       "test-server-2",
 					Name:       "Vanilla",
 					Egg:        3,
 					Node:       1,
@@ -71,6 +73,7 @@ func TestServiceDiscoverFiltersMinecraftServers(t *testing.T) {
 			{
 				Attributes: pelican.ServerAttributes{
 					ID:         3,
+					UUID:       "test-server-3",
 					Name:       "CurseForge",
 					Egg:        2,
 					Node:       1,
@@ -224,6 +227,7 @@ func TestServiceDiscoverSkipsServerWithUnknownEgg(t *testing.T) {
 			{
 				Attributes: pelican.ServerAttributes{
 					ID:         1,
+					UUID:       "test-server-1",
 					Name:       "Unknown",
 					Egg:        999,
 					Node:       1,
@@ -364,6 +368,7 @@ func wildcardAllocationClient(
 			{
 				Attributes: pelican.ServerAttributes{
 					ID:         1,
+					UUID:       "test-server-1",
 					Name:       "Vanilla",
 					Egg:        1,
 					Node:       1,

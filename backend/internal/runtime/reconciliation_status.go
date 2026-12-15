@@ -60,6 +60,14 @@ func (t *ReconciliationTracker) CompleteSuccess(results ...router.Reconciliation
 	t.complete(ReconciliationOutcomeSuccess, "", reconciliationResult(results))
 }
 
+func (t *ReconciliationTracker) CompleteDiscoveryIncomplete(result router.ReconciliationResult) {
+	t.completeFailure("discovery incomplete", result)
+}
+
+func (t *ReconciliationTracker) CompleteInventoryPersistenceFailure(result router.ReconciliationResult) {
+	t.completeFailure("inventory persistence failed", result)
+}
+
 func (t *ReconciliationTracker) CompleteRuntimeBuildFailure() {
 	t.completeFailure("runtime build failed", router.ReconciliationResult{})
 }

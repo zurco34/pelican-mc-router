@@ -54,6 +54,7 @@
     fields.id.value = id;
     fields.mode.value = cfg?.manual ? "manual" : fallbackMode;
     fields.name.value = cfg?.name || "";
+    fields.linked_uuid.value = cfg?.linked_uuid || "";
     fields.backend_host.value = cfg?.backend_host || "";
     fields.backend_port.value = cfg?.backend_port || "";
     fields.allocation_id.value = cfg?.allocation_id || "";
@@ -77,13 +78,16 @@
       for (const record of data.configurations) {
         select.append(new Option(record.configuration?.name || record.id, record.id));
       }
-      fill(open.dataset.id || "", open.dataset.id ? "override" : "manual");
+      const adopted = new URLSearchParams(location.search).get("adopt") || "";
+      fill(open.dataset.id || adopted, open.dataset.id || adopted ? "override" : "manual");
+      if (adopted && !configurations.has(adopted)) fields.force_minecraft.checked = true;
       select.value = open.dataset.id || "";
       fieldset.disabled = false;
     } catch {
       status.textContent = "Could not load server configurations.";
     }
   });
+  if (new URLSearchParams(location.search).has("adopt")) open.click();
   document.getElementById("close-server-editor").addEventListener("click", () => dialog.close());
   select.addEventListener("change", () => fill(select.value, select.value ? "override" : "manual"));
   fields.mode.addEventListener("change", updateMode);
@@ -103,6 +107,7 @@
     if (mode === "manual" || mode === "override") {
       Object.assign(request, {
         name: mode === "manual" ? fields.name.value.trim() : "",
+        linked_uuid: mode === "manual" ? fields.linked_uuid.value.trim() : "",
         backend_host: fields.backend_host.value.trim(),
         backend_port: Number(fields.backend_port.value),
         allocation_id: mode === "override" ? Number(fields.allocation_id.value) : 0,

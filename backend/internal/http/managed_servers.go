@@ -72,6 +72,7 @@ func (s *Server) listServerConfigurations(w http.ResponseWriter, r *http.Request
 }
 
 type serverChangeRequest struct {
+	LinkedUUID      string   `json:"linked_uuid"`
 	Mode            string   `json:"mode"`
 	Revision        *int64   `json:"revision"`
 	PrimaryHostname string   `json:"primary_hostname"`
@@ -123,7 +124,7 @@ func (s *Server) changeServer(preview bool) http.HandlerFunc {
 		}
 		result, err := s.managedServers.Change(r.Context(), runtime.ServerChange{
 			ID: id, Mode: request.Mode, Revision: *request.Revision, PrimaryHostname: request.PrimaryHostname, Aliases: request.Aliases,
-			Configuration: routepolicy.ServerConfiguration{Name: request.Name, BackendHost: request.BackendHost, BackendPort: request.BackendPort,
+			Configuration: routepolicy.ServerConfiguration{LinkedUUID: request.LinkedUUID, Name: request.Name, BackendHost: request.BackendHost, BackendPort: request.BackendPort,
 				AllocationID: request.AllocationID, ForceMinecraft: request.ForceMinecraft, Disabled: request.Disabled},
 		}, preview)
 		if !preview {
@@ -147,6 +148,8 @@ func (s *Server) changeServer(preview bool) http.HandlerFunc {
 
 func writeServerChangeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, discovery.ErrServerUnresolved):
+		writeJSONError(w, http.StatusConflict, "Server remains unresolved. Check its classification, destination, link and duplicate registrations on the Discovery page.")
 	case errors.Is(err, routepolicy.ErrInvalid), errors.Is(err, discovery.ErrAllocationNotAssigned):
 		writeJSONError(w, http.StatusBadRequest, "invalid server settings or allocation assignment")
 	case errors.Is(err, router.ErrDestinationDenied):

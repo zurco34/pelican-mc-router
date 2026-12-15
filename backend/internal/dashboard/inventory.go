@@ -19,20 +19,22 @@ type InventoryView struct {
 }
 
 type ServerView struct {
-	Mode         string   `json:"configuration_mode"`
-	UUID         string   `json:"uuid"`
-	Identifier   string   `json:"identifier"`
-	Name         string   `json:"name"`
-	NodeID       int      `json:"node_id"`
-	EggID        int      `json:"egg_id"`
-	AllocationID int      `json:"allocation_id"`
-	BackendIP    string   `json:"backend_ip"`
-	BackendPort  int      `json:"backend_port"`
-	Suspended    bool     `json:"suspended"`
-	Excluded     *bool    `json:"excluded"`
-	Domain       string   `json:"domain"`
-	Aliases      []string `json:"aliases"`
-	RoutingState string   `json:"routing_state"`
+	Stale        bool      `json:"stale"`
+	DiscoveryAt  time.Time `json:"discovery_at"`
+	Mode         string    `json:"configuration_mode"`
+	UUID         string    `json:"uuid"`
+	Identifier   string    `json:"identifier"`
+	Name         string    `json:"name"`
+	NodeID       int       `json:"node_id"`
+	EggID        int       `json:"egg_id"`
+	AllocationID int       `json:"allocation_id"`
+	BackendIP    string    `json:"backend_ip"`
+	BackendPort  int       `json:"backend_port"`
+	Suspended    bool      `json:"suspended"`
+	Excluded     *bool     `json:"excluded"`
+	Domain       string    `json:"domain"`
+	Aliases      []string  `json:"aliases"`
+	RoutingState string    `json:"routing_state"`
 }
 
 func (s ServerView) IsExcluded() bool {
@@ -63,7 +65,8 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 	}
 	for _, server := range servers {
 		row := ServerView{
-			Mode: server.ConfigurationMode,
+			Mode:  server.ConfigurationMode,
+			Stale: server.Stale, DiscoveryAt: server.DiscoveryAt,
 			UUID: server.UUID, Identifier: server.Identifier, Name: server.Name,
 			NodeID: server.NodeID, EggID: server.EggID, AllocationID: server.AllocationID,
 			BackendIP: server.BackendIP, BackendPort: server.BackendPort,

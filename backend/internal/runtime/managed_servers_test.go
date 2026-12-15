@@ -216,7 +216,10 @@ func managedTestPanel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": json.RawMessage(data)})
+	var rows []json.RawMessage
+	_ = json.Unmarshal([]byte(data), &rows)
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": json.RawMessage(data),
+		"meta": map[string]any{"pagination": map[string]any{"total": len(rows), "current_page": 1, "total_pages": 1}}})
 }
 
 type failingServerStore struct {
