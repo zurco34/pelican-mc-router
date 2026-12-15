@@ -16,6 +16,9 @@ import (
 
 const userAgent = "pelican-mc-router"
 
+// Bound memory use for an untrusted panel response, per paginated request.
+const maxResponseBytes = 8 << 20
+
 func (c *Client) do(
 	ctx context.Context,
 	method string,
@@ -80,7 +83,14 @@ func (c *Client) do(
 		return nil
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return errors.New("pelican: read response failed")
+	}
+	if len(data) > maxResponseBytes {
+		return errors.New("pelican: response exceeds size limit")
+	}
+	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("pelican: decode response: %w", err)
 	}
 

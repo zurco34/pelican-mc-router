@@ -19,7 +19,16 @@ type TransportFactory func(context.Context, string) (http.RoundTripper, error)
 
 func ValidEndpoint(raw string) bool {
 	u, err := url.ParseRequestURI(raw)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" && !strings.ContainsAny(raw, "\r\n\\#?")
+	if err != nil {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" && !strings.ContainsAny(raw, "\r\n\\#?")
 }
 
 // PinnedTransport uses deployment policy, verifies every DNS answer through the

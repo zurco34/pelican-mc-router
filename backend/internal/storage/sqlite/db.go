@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -25,7 +26,12 @@ func Open(cfg Config) (*sql.DB, error) {
 		return nil, fmt.Errorf("create database directory %q: %w", parentDir, err)
 	}
 
-	db, err := sql.Open("sqlite", cfg.Path)
+	absolute, err := filepath.Abs(cfg.Path)
+	if err != nil {
+		return nil, errors.New("resolve SQLite database path")
+	}
+	uri := url.URL{Scheme: "file", Path: absolute}
+	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, fmt.Errorf("open SQLite database: %w", err)
 	}

@@ -306,3 +306,25 @@ func TestOpenAPIManagedServerResponseSchemas(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPILegacyBrowserMutationContract(t *testing.T) {
+	document, err := openapi3.NewLoader().LoadFromFile(filepath.Join("..", "..", "..", "docs", "api", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct{ path, method string }{{"/api/v1/setup", "POST"}, {"/api/v1/settings", "PUT"}, {"/api/v1/route-policies", "POST"}, {"/api/v1/route-policies/{serverUUID}", "PUT"}, {"/api/v1/route-policies/{serverUUID}", "DELETE"}} {
+		operation := document.Paths.Value(route.path).GetOperation(route.method)
+		found := false
+		for _, ref := range operation.Parameters {
+			if p := ref.Value; p != nil && p.Name == dashboardCSRFHeader {
+				found = true
+				if p.Required || !strings.Contains(p.Description, "browser") {
+					t.Fatal("legacy/browser CSRF distinction lost")
+				}
+			}
+		}
+		if !found || operation.Responses.Value("403") == nil {
+			t.Fatalf("missing legacy browser security contract: %s %s", route.method, route.path)
+		}
+	}
+}

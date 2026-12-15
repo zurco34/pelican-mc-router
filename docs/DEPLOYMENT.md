@@ -684,3 +684,26 @@ for bounds, interpretation, privacy and rollback.
 ## v1.6.0 management candidate
 
 Take an offline backup before migration 0011. Configure the new panel CIDR/DNS policy in `.env.example` for browser setup and endpoint tests. Keep OIDC and mounted secrets deployment-managed. Visit `/setup` before activation, then use Settings through the verified OIDC proxy. Saved operational options override environment defaults without restart; network authority and backend selection still require restart. Rollback requires the prior database and image together. See [web administration](MANAGEMENT.md).
+
+## v1.7.0 hardening compatibility
+
+Use the candidate's `sqlite-recovery` binary for offline backup/restore: it
+creates verified SQLite snapshots including committed WAL frames. Missing,
+empty, corrupt or symlink source files and existing targets are refused. A
+successful integrity check never creates a missing database. Snapshot files
+are owner-only and synchronized; protect their containing directories and
+retain downtime as required above. New literal database path handling preserves
+`?` and `#` in filenames.
+
+Use the final canonical Pelican API URL: redirects, embedded credentials,
+queries/fragments and invalid ports are refused. Each JSON page is limited to
+8 MiB. Browser clients of legacy APIs must send the existing CSRF header;
+preserve Origin, Sec-Fetch-Site and public Host through SSO. Never add permissive
+CORS. Legacy non-browser bearer integrations remain compatible.
+
+Infrared must use the tested v2 alpha YAML schema. Its entire proxies directory
+is loaded recursively, including files without YAML extensions. Keep backups,
+notes, symlinks and special files outside that directory. Ownership preflight
+rejects collisions including `?` and `*`; one writer owns the reserved prefix.
+Production reload-marker supervision remains your deployment responsibility.
+See [hardening evidence](HARDENING.md) for versions, tests and limitations.

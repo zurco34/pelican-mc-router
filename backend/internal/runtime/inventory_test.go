@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/zurco34/pelican-mc-router/pkg/models"
@@ -70,5 +72,57 @@ func TestInventorySnapshotKeepsLastSuccessfulTimeAndFacts(t *testing.T) {
 	empty, next, err := inventory.Snapshot()
 	if err != nil || len(empty) != 0 || next.Before(at) {
 		t.Fatal("valid empty snapshot must be distinguishable from unavailable discovery")
+	}
+}
+
+func TestInventoryStatusIsDetachedDuringConcurrentReads(t *testing.T) {
+	status := "fixture"
+	source := &inventorySource{servers: []models.MinecraftServer{{UUID: "server", Status: &status}}}
+	inventory := NewInventory(source)
+	if err := inventory.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	status = "source-mutated"
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 100 {
+				rows, _, err := inventory.Snapshot()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if *rows[0].Status != "fixture" {
+					t.Error("cached pointer escaped")
+				}
+				*rows[0].Status = "reader-mutated"
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func BenchmarkInventorySnapshot(b *testing.B) {
+	for _, count := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			servers := make([]models.MinecraftServer, count)
+			for i := range servers {
+				servers[i] = models.MinecraftServer{UUID: fmt.Sprintf("server-%d", i), Name: "Synthetic Minecraft", BackendIP: "192.0.2.1", BackendPort: 25565}
+			}
+			inventory := NewInventory(&inventorySource{servers: servers})
+			if err := inventory.Refresh(b.Context()); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					rows, _, err := inventory.Snapshot()
+					if err != nil || len(rows) != count {
+						b.Fatal("invalid snapshot")
+					}
+				}
+			})
+		})
 	}
 }

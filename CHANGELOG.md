@@ -1,6 +1,16 @@
 # Changelog
 
-## v1.6.0 — Complete management interface (unreleased candidate)
+## v1.7.0 — Production hardening (unreleased candidate)
+
+- Enforce browser CSRF across legacy and current mutation endpoints; preserve legacy non-browser bearer clients and make all bootstrap responses no-store.
+- Refuse credential redirects and noncanonical panel URLs, sanitize endpoint errors and bound panel response memory.
+- Protect Infrared ownership against question-mark wildcards and recursive/extensionless foreign configurations.
+- Replace raw database copies with verified, private, synced SQLite snapshots including committed WAL frames; refuse missing/corrupt sources and existing targets.
+- Preserve literal database paths and detach cached status pointers for concurrent readers.
+- Add real OIDC/JWKS adversarial verification, pinned real-engine forwarding/failure tests, actual v1.1.0 container upgrade/restore/rollback and resource benchmarks. Run Docker hardening checks in CI and Podman locally.
+- No schema migration. Use a verified offline backup before upgrading. See [hardening evidence](docs/HARDENING.md) for compatibility changes and recovery limits.
+
+## v1.6.0 — approved and merged
 
 - Add Settings, Activity, About and mounted-token browser setup with activation lockout.
 - Add revisioned full-configuration previews, confirmed transactional application and secret-free import/export.

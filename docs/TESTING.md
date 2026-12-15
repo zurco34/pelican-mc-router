@@ -139,3 +139,27 @@ App tests prove monitoring reads cached discovery and leaves desired routes inta
 The Management browser workflow uses real SQLite, the runtime coordinator, a loopback fake panel and Infrared files. It completes mounted-token setup, locks bootstrap access, tests connections, changes operational settings, registers a server and aliases, rejects a stale settings form, exports/imports a complete document and reopens durable state. It checks viewer restrictions, unknown credential fields, denied endpoints, keyboard navigation, mobile widths 320/390 and axe accessibility. `MANAGEMENT_SCREENSHOTS` captures the actual pages. Loopback authority exists only in the isolated fixture.
 
 Runtime tests cover both adapters, dry-run isolation, stale tokens/revisions, complete discovery requirements, denied destinations, concurrent settings changes, pending setup promotion and transaction failure compensation. Store tests reopen pending state and verify interrupted recovery; scheduler and monitoring tests cover live options. HTTP tests validate schemas and the strictly limited public setup exception.
+
+## v1.7.0 production hardening
+
+See [HARDENING](HARDENING.md) for the evidence matrix, exact versions, resource
+measurements and reproduction commands. The `integration` build tag adds
+`TestRealBackendHardening`: set `PMR_TEST_ENGINE=docker` or `podman`; missing
+engines fail rather than skip. The tests start only disposable, hardened
+containers using pinned image digests and loopback test services. They perform
+actual Java status forwarding, partial-write/commit compensation, concurrent
+writes, outages, incomplete discovery, restarts and foreign ownership checks.
+
+`PMR_TEST_ENGINE=podman ./scripts/upgrade-recovery-test.sh` runs the actual
+v1.1.0 and candidate binaries against synthetic state. It needs tag history
+(`git fetch --tags` for a shallow checkout), Python 3 and image/module network
+access. It verifies migrations, readiness, bootstrap lockout, retained settings
+and aliases, future-schema refusal and an offline snapshot/restore rollback.
+Container CI executes both suites with Docker. Production Compose smoke and
+lifecycle remain separate gates. Do not point any fixture at production state.
+
+`BenchmarkInventorySnapshot` measures parallel cached reads and
+`BenchmarkPlanInventory` measures primary-plus-alias planning at 100, 1000 and
+10000 servers. Measurements describe the local host only. The concurrent status
+mutation regression and real OIDC/JWKS signature/claim matrix run in ordinary
+`go test -race ./...` without external identity providers.

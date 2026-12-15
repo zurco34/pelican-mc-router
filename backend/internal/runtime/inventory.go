@@ -30,7 +30,7 @@ func (i *Inventory) Refresh(ctx context.Context) error {
 		Scan(context.Context, []models.MinecraftServer) discovery.Report
 	}); ok {
 		i.mu.RLock()
-		previous := append([]models.MinecraftServer{}, i.servers...)
+		previous := cloneInventoryServers(i.servers)
 		lastComplete := i.report.LastCompleteAt
 		i.mu.RUnlock()
 		report := source.Scan(ctx, previous)
@@ -40,7 +40,7 @@ func (i *Inventory) Refresh(ctx context.Context) error {
 		i.mu.Lock()
 		i.report = report
 		if report.State != "failed" {
-			i.servers = report.Servers
+			i.servers = cloneInventoryServers(report.Servers)
 			i.ready = true
 			i.refreshedAt = report.AttemptedAt
 		}
@@ -55,7 +55,7 @@ func (i *Inventory) Refresh(ctx context.Context) error {
 		return err
 	}
 	i.mu.Lock()
-	i.servers = append(i.servers[:0], servers...)
+	i.servers = cloneInventoryServers(servers)
 	i.ready = true
 	i.refreshedAt = time.Now().UTC()
 	i.mu.Unlock()
@@ -74,13 +74,13 @@ func (i *Inventory) Snapshot() ([]models.MinecraftServer, time.Time, error) {
 	if !i.ready {
 		return nil, time.Time{}, ErrInventoryUnavailable
 	}
-	return append([]models.MinecraftServer(nil), i.servers...), i.refreshedAt, nil
+	return cloneInventoryServers(i.servers), i.refreshedAt, nil
 }
 
 func (i *Inventory) seed(servers []models.MinecraftServer, at time.Time, report discovery.Report) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	i.servers = append([]models.MinecraftServer{}, servers...)
+	i.servers = cloneInventoryServers(servers)
 	i.refreshedAt = at
 	i.report = report
 	i.ready = true
@@ -100,4 +100,20 @@ func (i *Inventory) TargetResolved(id string) bool {
 		}
 	}
 	return false
+}
+
+// Status is the only pointer-valued fact. Detach it on publication and reads so
+// source reuse or a caller cannot mutate the cached state through a snapshot.
+func cloneInventoryServers(servers []models.MinecraftServer) []models.MinecraftServer {
+	if servers == nil {
+		return nil
+	}
+	result := append([]models.MinecraftServer{}, servers...)
+	for i := range result {
+		if result[i].Status != nil {
+			value := *result[i].Status
+			result[i].Status = &value
+		}
+	}
+	return result
 }

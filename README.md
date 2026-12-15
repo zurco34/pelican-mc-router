@@ -242,3 +242,14 @@ Explicit deployment allowlists authorize probes. Offline servers retain routes.
 See the [milestone checklist](docs/milestones/v1.5.0-diagnostics.md) and [roadmap](docs/ROADMAP.md).
 
 The v1.6.0 candidate completes [web administration](docs/MANAGEMENT.md), including secure browser setup, Settings, Activity, About, transactional previews and secret-free configuration import/export. Review the [checklist](docs/milestones/v1.6.0-management-interface.md) before evaluation.
+
+## v1.7.0 hardening candidate
+
+The production-hardening milestone adds WAL-safe offline recovery, stricter
+browser mutation and panel credential boundaries, recursive Infrared ownership
+checks and real proxy/upgrade verification. See [review evidence and compatibility
+notes](docs/HARDENING.md) before testing this candidate. No v1.7.0 image has been
+published by this milestone. Build the review branch locally using
+`docker compose build`, retain a verified offline backup, then recreate the
+service with `docker compose up -d`. Use the matching old image and pre-upgrade
+database for rollback. Production release approval remains separate.

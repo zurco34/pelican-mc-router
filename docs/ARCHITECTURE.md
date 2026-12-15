@@ -384,3 +384,15 @@ and [diagnostics operations](DIAGNOSTICS.md) for evidence and resource boundarie
 ## Transactional web management
 
 The management document and option store live in `internal/management`; runtime coordinates a full candidate under the existing refresh lock. Package-owned transaction helpers commit settings, policies, discovery and operational options together. Live timers consume persisted options. [ADR-0013](adr/ADR-0013-transactional-web-management.md) defines preview, bootstrap, endpoint policy and recovery semantics.
+
+## Production hardening boundaries (v1.7.0)
+
+Shared HTTP authorization now also enforces browser mutation metadata and CSRF
+for legacy routes; individual new mutation handlers retain their stricter
+header checks. Pelican clients refuse redirects globally and bound response
+memory. Infrared preflight mirrors recursive upstream configuration loading.
+SQLite paths are URI-escaped literal files, and cached inventory detaches its
+pointer-valued status field. Offline recovery uses SQLite snapshot semantics
+with verification and sync rather than copying a main file without its WAL.
+See [ADR-0014](adr/ADR-0014-production-hardening.md) and
+[verification evidence](HARDENING.md). No package boundary or schema changes.

@@ -206,3 +206,24 @@ func TestMigrateRejectsFutureSchemaBeforeMetadataWrites(t *testing.T) {
 		t.Fatalf("migration metadata count = %d, want unchanged %d", after, before)
 	}
 }
+
+func TestDatabasePathIsLiteral(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "router?#.db")
+	db, err := Open(Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO settings (key,value) VALUES ('literal','preserved')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = Open(Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var value string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key='literal'`).Scan(&value); err != nil || value != "preserved" {
+		t.Fatal("literal path lost persisted state", err)
+	}
+}

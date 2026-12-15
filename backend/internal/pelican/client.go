@@ -1,9 +1,7 @@
 package pelican
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -23,17 +21,8 @@ func NewClient(cfg Config) (*Client, error) {
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	cfg.APIKey = strings.TrimSpace(cfg.APIKey)
 
-	parsedURL, err := url.ParseRequestURI(cfg.BaseURL)
-	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidBaseURL, cfg.BaseURL)
-	}
-
-	if parsedURL.Scheme != "http" && parsedURL.Scheme != "https" {
-		return nil, fmt.Errorf(
-			"%w: unsupported scheme %q",
-			ErrInvalidBaseURL,
-			parsedURL.Scheme,
-		)
+	if !ValidEndpoint(cfg.BaseURL) {
+		return nil, ErrInvalidBaseURL
 	}
 
 	if cfg.APIKey == "" {
@@ -45,10 +34,14 @@ func NewClient(cfg Config) (*Client, error) {
 		timeout = defaultTimeout
 	}
 
-	httpClient := &http.Client{Timeout: timeout}
+	httpClient := &http.Client{
+		Timeout: timeout,
+		// Never forward the bearer credential to a redirected endpoint, even
+		// when the legacy deployment has no destination policy configured.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	if cfg.Transport != nil {
 		httpClient.Transport = cfg.Transport
-		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	return &Client{
 		cfg:        cfg,
