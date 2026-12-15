@@ -1,6 +1,6 @@
 # v1.7.0 hardening evidence
 
-Candidate review on Linux amd64, Arch/Omarchy, Go **1.26.12** (the module's
+Candidate review for [PR #129](https://github.com/zurco34/pelican-mc-router/pull/129), on Linux amd64, Arch/Omarchy, Go **1.26.12** (the module's
 patched toolchain; language minimum 1.26.5). This milestone does not publish a
 release or authorize v2.0.0. The supported topology remains one active control
 plane writer, SQLite and a private backend control plane.
@@ -81,12 +81,17 @@ no-new-privileges. It verifies:
 Local rootless Podman passed real-engine and upgrade tests, production Compose
 smoke (including UID 10001, filesystem/capability hardening and liveness), and
 application-driven Compose lifecycle. Docker socket access is unavailable on
-the local machine; the Container CI hardening job runs the same engine and
-upgrade tests with Docker, alongside production image, Compose smoke and
-lifecycle jobs. The PR's final workflow links are the authoritative Docker
-results. No production deployment is touched. No backup implies a supported
+the local machine. [Docker Container CI](https://github.com/zurco34/pelican-mc-router/actions/runs/49674778866)
+passed the same engine and upgrade tests, production image, Compose smoke and
+lifecycle jobs on implementation commit `c1db964`. The PR's final workflow
+links also record verification after documentation updates. No production deployment is touched. No backup implies a supported
 in-place schema downgrade; rollback always pairs the old image with its old
 verified database.
+
+[Backend CI](https://github.com/zurco34/pelican-mc-router/actions/runs/49674778877)
+and [amd64/arm64 image validation](https://github.com/zurco34/pelican-mc-router/actions/runs/49674779640)
+also passed on implementation commit `c1db964`. Release publication was skipped.
+Documentation-only evidence updates do not alter the validated image source.
 
 ## Resource observations
 
@@ -118,6 +123,7 @@ alone. No architectural replacement or dependency addition was needed.
 ## Reproduce
 
 ```bash
+export GOTOOLCHAIN=go1.26.12
 cd backend
 go mod verify
 go test ./...

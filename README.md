@@ -249,7 +249,16 @@ The production-hardening milestone adds WAL-safe offline recovery, stricter
 browser mutation and panel credential boundaries, recursive Infrared ownership
 checks and real proxy/upgrade verification. See [review evidence and compatibility
 notes](docs/HARDENING.md) before testing this candidate. No v1.7.0 image has been
-published by this milestone. Build the review branch locally using
-`docker compose build`, retain a verified offline backup, then recreate the
-service with `docker compose up -d`. Use the matching old image and pre-upgrade
-database for rollback. Production release approval remains separate.
+published by this milestone. Retain a verified offline backup and build the
+review branch under its own local tag:
+
+```bash
+export PELICAN_MC_ROUTER_IMAGE=pelican-mc-router:v1.7.0-review
+export PELICAN_MC_ROUTER_VERSION=1.7.0-review
+export PELICAN_MC_ROUTER_REVISION="$(git rev-parse HEAD)"
+docker compose build
+docker compose up -d --no-build
+```
+
+Use the matching old image and pre-upgrade database for rollback. Production
+release approval remains separate.

@@ -448,13 +448,16 @@ or credentials. Create backups on storage protected by the operator and verify
 them before a restore:
 
 ```bash
+# Build the reviewed candidate locally; no candidate image is published yet.
+docker build --file docker/Dockerfile --tag pelican-mc-router:v1.7.0-review .
+recovery_image=pelican-mc-router:v1.7.0-review
 container_id="$(docker compose ps -q pelican-mc-router)"
 volume_name="$(docker inspect "$container_id" --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}')"
 test -n "$volume_name"
 docker compose stop pelican-mc-router
 docker run --rm --entrypoint sqlite-recovery \
   -v "$volume_name:/data:ro" \
-  ghcr.io/zurco34/pelican-mc-router:1.1.0 \
+  "$recovery_image" \
   -operation integrity -source /data/pelican-mc-router.db
 
 # Mount a separate writable, operator-protected backup directory for backup or
@@ -466,6 +469,12 @@ Restore targets must be distinct and must not already exist. Replace the
 service database only while the service is stopped, retain the original until
 startup and integrity verification succeed, and roll back by restoring that
 original backup. `compact` runs SQLite `VACUUM` and likewise requires downtime.
+
+Retain the pre-upgrade main file and any WAL/SHM sidecars as a single protected
+set. For restore, prefer a fresh data directory or volume containing only the
+verified standalone snapshot. Never attach old WAL/SHM files to a restored main
+file. Point the stopped service at that directory, preserve UID/permissions,
+then verify readiness and reconciliation before retiring the old set.
 
 ### Required management OIDC authorization
 
