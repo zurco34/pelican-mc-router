@@ -4,7 +4,7 @@
 
 See the [product vision](PRODUCT-VISION.md) and the acceptance checklist for each milestone.
 The v1.1.0 release is the starting point. The v1.2.0 milestone is approved and merged through [PR #124](https://github.com/zurco34/pelican-mc-router/pull/124).
-The v1.3.0 candidate is ready for review.
+The v1.3.0 candidate is [awaiting review in PR #125](https://github.com/zurco34/pelican-mc-router/pull/125).
 A checkmark indicates completed implementation and validation. See the
 changelog for published releases. Later milestones remain gated.
 
