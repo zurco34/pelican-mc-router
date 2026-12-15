@@ -653,3 +653,17 @@ restart. Keep the database volume to retain manual configurations and
 mc-router ownership. Review existing backend routes before attempting to
 change their destinations. See [manual management and upgrade recovery](MANUAL-SERVERS.md)
 for legacy ownership adoption, permission requirements and rollback.
+
+
+## v1.4.0 discovery candidate
+
+Keep the SQLite volume to retain discovery rules and outage recovery snapshots.
+Configure custom eggs and node fallbacks through the authenticated Discovery
+page. Per-node fallback hosts use the existing manual destination allowlists.
+No new environment variable is required.
+
+A Pelican outage during startup now leaves private diagnosis available and
+can restore a compatible cached route plan. Readiness remains degraded and
+Docker liveness continues to use `/health`. Back up before migration 0010.
+Rollback requires the pre-upgrade database and previous image together.
+See [discovery operations](DISCOVERY.md) for the restoration scope and limits.

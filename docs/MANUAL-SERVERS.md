@@ -14,7 +14,9 @@ A manual server can be disabled and later enabled, or deleted with confirmation.
 
 An independent registration needs no matching Pelican server. Setup must be
 complete and the configured panel reachable to validate the full discovery
-snapshot during a change. Upstream outage isolation is scheduled for v1.4.0.
+snapshot during a change. Existing inventory and routes now survive upstream outages through the
+[discovery snapshot](DISCOVERY.md). Validating a new manual change still requires
+a usable current discovery result.
 
 ## Correct discovery
 
@@ -39,6 +41,14 @@ Concurrent changes use the saved revision. Reload after a revision conflict.
 Preview uses a fresh discovery snapshot, checks destination policies and
 ownership, and performs no backend mutation. Apply repeats validation under the
 reconciliation lock. The preview does not reserve names.
+
+## Link an existing manual server
+
+Enter a Pelican UUID in the optional Linked Pelican UUID field, then preview
+and apply. The manual identity and explicit fields are retained. The link
+suppresses duplicate automatic routing and honors Pelican suspension.
+A confirmed absent linked server loses routing until reviewed or unlinked.
+See [discovery](DISCOVERY.md) for incomplete listings and duplicate handling.
 
 ## Authorize destinations
 

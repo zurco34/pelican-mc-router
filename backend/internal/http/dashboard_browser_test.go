@@ -13,6 +13,7 @@ import (
 
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
+	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
@@ -88,9 +89,11 @@ func TestManagedServersBrowser(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/servers":
-			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"uuid":"auto-uuid","name":"Automatic","node":1,"egg":1,"allocation":1}}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"uuid":"auto-uuid","name":"Automatic","node":1,"egg":1,"allocation":1}},{"attributes":{"id":2,"uuid":"custom-uuid","name":"Custom Minecraft","node":2,"egg":2,"allocation":2}}],"meta":{"pagination":{"total":2,"current_page":1,"total_pages":1}}}`))
 		case "/eggs":
-			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"tags":["minecraft"]}}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"tags":["minecraft"]}},{"attributes":{"id":2,"name":"Paper","tags":[]}}]}`))
+		case "/nodes/2/allocations":
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":2,"ip":"0.0.0.0","port":25568}}]}`))
 		case "/nodes/1/allocations":
 			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"ip":"192.0.2.3","port":25565}}]}`))
 		default:
@@ -114,7 +117,8 @@ func TestManagedServersBrowser(t *testing.T) {
 	}
 	manager := runtime.New()
 	tracker := runtime.NewReconciliationTracker()
-	refresh := runtime.NewRefreshTask(browserRuntimeSettings{panel.URL}, time.Second, "", manager, sync, tracker, nil).WithPolicySource(policies)
+	refresh := runtime.NewRefreshTask(browserRuntimeSettings{panel.URL}, time.Second, "", manager, sync, tracker, nil).WithPolicySource(policies).
+		WithDiscovery(discovery.NewStore(db), runtime.NewSnapshotStore(db, "browser-deployment"))
 	destinations, err := router.NewDestinationPolicy("192.0.2.0/24", "")
 	if err != nil {
 		t.Fatal(err)
@@ -131,8 +135,8 @@ func TestManagedServersBrowser(t *testing.T) {
 		}
 		return httptest.NewServer(NewServer(manager, setup, tracker, http.NotFoundHandler()).
 			WithManagementAuthorization(auth).WithDashboardAuthorization(auth).
-			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.3.0-dev"})).
-			WithManagedServers(servers, refresh).Router())
+			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.4.0-dev"})).
+			WithManagedServers(servers, refresh).WithDiscovery(refresh).WithDashboardActions(refresh).Router())
 	}
 	operator, viewer := serve(true), serve(false)
 	defer operator.Close()
@@ -140,6 +144,11 @@ func TestManagedServersBrowser(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "managed_servers.py"), operator.URL, viewer.URL)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	discoveryTest := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "discovery.py"), operator.URL, viewer.URL)
+	discoveryTest.Stdout, discoveryTest.Stderr = os.Stdout, os.Stderr
+	if err := discoveryTest.Run(); err != nil {
 		t.Fatal(err)
 	}
 }

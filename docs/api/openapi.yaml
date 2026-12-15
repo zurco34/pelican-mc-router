@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pelican MC Router API
-  version: 1.3.0
+  version: 1.4.0
   description: Stable v1 management API. Credentials and raw backend diagnostics are never returned.
 paths:
   /:
@@ -172,6 +172,40 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /dashboard/discovery:
+    get:
+      operationId: dashboardDiscovery
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/discovery:
+    get:
+      operationId: getDiscovery
+      summary: Cached discovery decisions and revisioned rules
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Cached discovery report, content: {application/json: {schema: {$ref: '#/components/schemas/Discovery'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/discovery/settings:
+    put:
+      operationId: configureDiscovery
+      summary: Save classification rules and per-node wildcard fallbacks (operator)
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DiscoverySettings'}}}}
+      responses:
+        '200': {description: Saved rules; run reconciliation to apply, content: {application/json: {schema: {$ref: '#/components/schemas/DiscoverySettings'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /api/v1/servers:
     get: {operationId: listServers, security: [{oidcBearer: []}], responses: {'200': {$ref: '#/components/responses/Servers'}, '401': {$ref: '#/components/responses/Error'}, '403': {$ref: '#/components/responses/Error'}, '500': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}}
   /api/v1/routes:
@@ -239,10 +273,61 @@ components:
     ActionHistory: {description: Bounded sensitive actions, content: {application/json: {schema: {$ref: '#/components/schemas/ActionHistory'}}}}
     ManualReconcile: {description: Reconciliation completed, content: {application/json: {schema: {$ref: '#/components/schemas/ManualReconcile'}}}}
   schemas:
+    DiscoverySettings:
+      type: object
+      additionalProperties: false
+      required: [revision, egg_ids, node_fallbacks]
+      properties:
+        revision: {type: integer, minimum: 1}
+        egg_ids: {type: array, maxItems: 256, uniqueItems: true, items: {type: integer, minimum: 1}}
+        node_fallbacks: {type: object, maxProperties: 256, additionalProperties: {type: string, maxLength: 253}}
+    DiscoveryEntry:
+      type: object
+      required: [uuid, name, identifier, node_id, egg_id, allocation_id, state, reason, suspended, last_seen_at, stale, linked_uuid]
+      properties:
+        uuid: {type: string}
+        name: {type: string}
+        identifier: {type: string}
+        node_id: {type: integer}
+        egg_id: {type: integer}
+        allocation_id: {type: integer}
+        state: {type: string, enum: [detected, ignored, unresolved]}
+        reason: {type: string, description: Allowlisted classification or discovery reason code.}
+        suspended: {type: boolean}
+        last_seen_at: {type: string, format: date-time}
+        stale: {type: boolean}
+        linked_uuid: {type: string}
+    DiscoveryEgg:
+      type: object
+      required: [id, name, tagged, configured, suggestion]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        tagged: {type: boolean}
+        configured: {type: boolean}
+        suggestion: {type: string, enum: ['', minecraft_java]}
+    DiscoveryReport:
+      type: object
+      required: [state, reason, attempted_at, last_complete_at, authoritative, entries, eggs]
+      properties:
+        state: {type: string, enum: ['', complete, partial, failed]}
+        reason: {type: string}
+        attempted_at: {type: string, format: date-time}
+        last_complete_at: {type: string, format: date-time}
+        authoritative: {type: boolean}
+        entries: {type: array, items: {$ref: '#/components/schemas/DiscoveryEntry'}}
+        eggs: {type: array, items: {$ref: '#/components/schemas/DiscoveryEgg'}}
+    Discovery:
+      type: object
+      required: [report, settings]
+      properties:
+        report: {$ref: '#/components/schemas/DiscoveryReport'}
+        settings: {$ref: '#/components/schemas/DiscoverySettings'}
     ServerConfiguration:
       type: object
       required: [manual, name, backend_host, backend_port, allocation_id, disabled, force_minecraft]
       properties:
+        linked_uuid: {type: string, maxLength: 128}
         manual: {type: boolean}
         name: {type: string}
         backend_host: {type: string}
@@ -278,6 +363,7 @@ components:
         Delete removes an independent registration. Send only mode and revision
         for reset or delete. Preview reserves neither a revision nor a hostname.
       properties:
+        linked_uuid: {type: string, maxLength: 128, description: Link an independent manual registration to an existing Pelican UUID.}
         mode: {type: string, enum: [manual, override, automatic, delete]}
         revision: {type: integer, minimum: 0}
         name: {type: string, maxLength: 120}
@@ -296,7 +382,7 @@ components:
         revision: {type: integer, minimum: 0}
         routes: {type: array, items: {$ref: '#/components/schemas/Route'}}
     Inventory: {type: object, required: [available, plan_available, refreshed_at, servers, routes], properties: {available: {type: boolean}, plan_available: {type: boolean}, refreshed_at: {type: string, format: date-time}, servers: {type: array, items: {$ref: '#/components/schemas/InventoryServer'}}, routes: {type: array, items: {$ref: '#/components/schemas/InventoryRoute'}}}}
-    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}}}
+    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}, stale: {type: boolean}, discovery_at: {type: string, format: date-time}}}
     InventoryRoute: {type: object, required: [server_uuid, server_name, hostname, backend_host, backend_port], properties: {server_uuid: {type: string}, server_name: {type: string}, hostname: {type: string}, backend_host: {type: string}, backend_port: {type: integer}}}
     Error: {type: object, required: [error], properties: {error: {type: string}}}
     Readiness: {type: object, required: [ready, reason], properties: {ready: {type: boolean}, reason: {type: string, enum: [ready, setup_incomplete, reconciliation_pending, reconciliation_failed, status_unavailable]}}}

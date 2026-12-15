@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — v1.3.0 candidate
+## Unreleased — v1.4.0 candidate
+
+- Added a viewer-authorized Discovery page and API with detected, ignored, unresolved and stale observations.
+- Added revisioned custom Minecraft egg IDs, conservative type suggestions, per-node wildcard fallbacks and explicit manual/Pelican links.
+- Isolated node allocation failures and verified server list pagination before inferring deletion.
+- Persisted published inventory and desired routes for recovery during startup outages, with degraded readiness.
+- Added migration 0010. Snapshot restoration requires matching deployment and configuration fingerprints. Rollback uses the pre-upgrade database.
+
+
+## v1.3.0 — approved and merged
 
 - Added persistent independent servers and per-field Pelican overrides, allocation selection, forced classification, disable, deletion and reset through the dashboard.
 - Added authorized preview and configuration APIs with revision protection, CSRF and serialized reconciliation.

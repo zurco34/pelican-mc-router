@@ -353,3 +353,21 @@ route set provides compensation during partial failures.
 [ADR-0010](adr/ADR-0010-manual-server-management.md) defines precedence,
 destination policy and backend ownership. [Manual management](MANUAL-SERVERS.md)
 covers the operational consequences and migrations.
+
+
+## Resilient discovery
+
+Discovery exposes a bounded report alongside effective server facts. A verified
+server listing authorizes absence, while each detected server resolves its
+allocation independently. Prior facts fill unresolved entries and retain their
+observation timestamps. Explicit suspension is authoritative independently of
+allocation resolution. Suggestions remain advisory.
+
+SQLite stores discovery rules and the last published inventory/route plan.
+Snapshots include a configuration fingerprint and a deployment scope hash.
+Startup can restore compatible state after an upstream failure and reapply the
+saved desired routes while readiness remains degraded. Report reads are copied
+under a separate read lock and never call the panel.
+
+See [ADR-0011](adr/ADR-0011-resilient-discovery.md) and
+[discovery operations](DISCOVERY.md) for completeness, linking and recovery.

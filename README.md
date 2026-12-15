@@ -180,6 +180,9 @@ Operators can register independent servers, correct Pelican destinations,
 manage aliases and reset overrides through the server editor. Preview checks
 the whole route plan before application. Configure destination allowlists
 before using manual addresses. See [manual management](docs/MANUAL-SERVERS.md).
+The [Discovery page](docs/DISCOVERY.md) explains classification, supports custom
+egg IDs and node fallbacks, and preserves prior inventory through partial
+failures and restarts. Manual records can link explicitly to Pelican servers.
 Monitoring remains on the [roadmap](docs/ROADMAP.md).
 
 ## Deployment

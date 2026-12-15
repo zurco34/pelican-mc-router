@@ -76,3 +76,21 @@ An unavailable proxy may prevent compensation. Preserve database backups,
 inspect private backend state and retry reconciliation after restoring
 connectivity. Migrations and legacy route adoption are described in
 [manual management](MANUAL-SERVERS.md).
+
+
+## Discovery reports and persisted recovery
+
+The discovery report contains private server names, identifiers and node
+topology. Viewer authorization and no-store protect its HTML and JSON views.
+Only allowlisted reason codes enter diagnostics. Saved topology lives in the
+existing SQLite volume. Protect backups as management-plane data.
+
+Per-node fallbacks require the destination CIDR/DNS policy and use IP pinning.
+Classification suggestions do not authorize destinations or enable routing.
+Explicit links are validated under the existing refresh lock and preserve
+manual identity. Linked suspension cannot be bypassed by destination errors.
+
+The recovery snapshot is bound to deployment, panel/domain scope, policy
+revisions and discovery rules. A mismatch prevents reapplication. Incomplete
+pagination never authorizes deletion. Readiness remains degraded while cached
+facts serve during an outage. The one-writer ownership boundary remains required.

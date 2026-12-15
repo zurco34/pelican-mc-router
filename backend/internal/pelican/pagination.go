@@ -2,6 +2,7 @@ package pelican
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -81,4 +82,41 @@ func listPage[T any](
 	}
 
 	return &response, nil
+}
+
+// ListServerSnapshot verifies the full listing before authorizing deletion.
+func (c *Client) ListServerSnapshot(ctx context.Context, assignments bool) ([]ServerResource, bool, error) {
+	includes := []string{}
+	if assignments {
+		includes = append(includes, "allocations")
+	}
+	items := []ServerResource{}
+	total, pages := -1, -1
+	for page := 1; page <= 10000; page++ {
+		response, err := listPage[ServerResource](ctx, c, "/servers", page, includes)
+		if err != nil {
+			return nil, false, err
+		}
+		p := response.Meta.Pagination
+		if p.TotalPages == 0 && page == 1 {
+			return response.Data, false, nil
+		}
+		if p.CurrentPage != page || p.TotalPages < page || p.TotalPages > 10000 || p.Total < 0 {
+			return nil, false, errors.New("pelican: invalid server pagination")
+		}
+		if page == 1 {
+			total, pages = p.Total, p.TotalPages
+		}
+		if total != p.Total || pages != p.TotalPages || (page < pages && len(response.Data) == 0) {
+			return nil, false, errors.New("pelican: server listing changed during pagination")
+		}
+		items = append(items, response.Data...)
+		if page == pages {
+			if len(items) != total {
+				return nil, false, errors.New("pelican: incomplete server listing")
+			}
+			return items, true, nil
+		}
+	}
+	return nil, false, errors.New("pelican: server page limit reached")
 }

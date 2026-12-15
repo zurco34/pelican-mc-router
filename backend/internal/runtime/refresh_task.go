@@ -63,6 +63,9 @@ type RefreshTask struct {
 	policySource        router.PolicySource
 	destinations        discovery.DestinationResolver
 	publishedRoutes     []router.Route
+	discoveryStore      DiscoveryStore
+	snapshots           *SnapshotStore
+	discoveryState      discoveryState
 }
 
 func (r *RefreshTask) WithPolicySource(source router.PolicySource) *RefreshTask {
@@ -130,7 +133,18 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		r.record(ctx)
 		return nil
 	}
+	// A partial first scan needs the same last-known-good facts as a later
+	// scan. Seed without backend writes so confirmed fresh facts still decide
+	// the first synchronization, including suspension and deletion.
+	if inventory, ok := discoveryService.(*Inventory); ok && r.manager.Discovery() == nil {
+		if saved, err := r.loadSavedInventory(ctx); err == nil {
+			inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
+		}
+	}
 	source, desired, err := r.prepareRoutes(ctx, discoveryService, routingService)
+	if inventory, ok := discoveryService.(*Inventory); ok && inventory.Report().State != "" {
+		r.setReport(inventory.Report())
+	}
 	if err != nil {
 		r.tracker.CompleteRuntimeBuildFailure()
 		r.observe()
@@ -165,6 +179,20 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		discoveryService,
 		routingService,
 	)
+	if inventory, ok := discoveryService.(*Inventory); ok {
+		if err := r.saveInventory(ctx, inventory, desired); err != nil {
+			r.tracker.CompleteInventoryPersistenceFailure(result)
+			r.observe()
+			r.record(ctx)
+			return fmt.Errorf("persist inventory: %w", err)
+		}
+		if report := inventory.Report(); report.State == "partial" {
+			r.tracker.CompleteDiscoveryIncomplete(result)
+			r.observe()
+			r.record(ctx)
+			return report.Err()
+		}
+	}
 	r.tracker.CompleteSuccess(result)
 	r.observe()
 	r.record(ctx)
@@ -233,6 +261,9 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 	if _, production := r.synchronizer.(*router.Synchronizer); production && previous != nil {
 		previous = fixedRoutes(r.publishedRoutes)
 	}
+	if inventory, ok := discoveryService.(*Inventory); ok && inventory.Report().State != "" && inventory.Report().State != "complete" {
+		return router.ReconciliationResult{}, errors.New("candidate discovery is incomplete")
+	}
 	synchronizationAttempted := false
 	compensate := func(primary error) error {
 		if !synchronizationAttempted || r.synchronizer == nil {
@@ -275,6 +306,12 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 		}
 		r.publishedRoutes = desired
 		r.manager.Set(discoveryService, routingService)
+		if inventory, ok := discoveryService.(*Inventory); ok {
+			r.setReport(inventory.Report())
+			if err := r.saveInventory(ctx, inventory, desired); err != nil {
+				return result, fmt.Errorf("persist activated inventory: %w", err)
+			}
+		}
 		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -430,13 +467,28 @@ func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, 
 		)
 	}
 
+	cfg := discovery.Configuration{}
+	if r.discoveryStore != nil {
+		saved, err := r.discoveryStore.Load(context.Background())
+		if err != nil {
+			return nil, nil, fmt.Errorf("load discovery rules: %w", err)
+		}
+		cfg = saved.Configuration
+	}
 	discoveryService := discovery.New(
 		pelicanClient,
 		discovery.WithWildcardBackendHost(r.wildcardBackendHost),
 		discovery.WithServerConfiguration(policies, r.destinations),
+		discovery.WithConfiguration(cfg),
 	)
 
 	inventory := NewInventory(discoveryService)
+	if current, ok := r.manager.Discovery().(*Inventory); ok {
+		servers, at, err := current.Snapshot()
+		if err == nil {
+			inventory.seed(servers, at, current.Report())
+		}
+	}
 	routingService, err := router.New(
 		inventory,
 		runtimeSettings.RouterDomain,

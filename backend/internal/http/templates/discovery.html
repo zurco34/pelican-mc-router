@@ -1,0 +1,44 @@
+{{define "discovery"}}
+<div class="title-row"><h1>Discovery</h1><span class="badge {{if eq .Discovery.State "complete"}}success{{else}}unknown{{end}}">{{or .Discovery.State "Pending"}}</span></div>
+<p class="freshness">Last attempt {{template "time" .Discovery.AttemptedAt}} · Last complete discovery {{template "time" .Discovery.LastCompleteAt}}</p>
+{{if ne .Discovery.State "complete"}}<p class="notice">Discovery is incomplete. Previously known routes are retained for unresolved servers. Confirmed suspensions and deletions from a complete server listing still take effect. {{discoveryReason .Discovery.Reason}}</p>{{end}}
+{{if .ManageServers}}
+<section class="card">
+  <div class="card-heading"><h2>Discovery rules</h2></div>
+  <form id="discovery-settings" data-revision="{{.DiscoverySettings.Revision}}">
+    <label>Minecraft egg IDs, comma-separated
+      <input name="egg_ids" value="{{joinIDs .DiscoverySettings.EggIDs}}" placeholder="12, 18">
+    </label>
+    <label>Node wildcard fallbacks, one node ID = host per line
+      <textarea name="node_fallbacks" rows="3">{{range $node,$host:=.DiscoverySettings.NodeFallbacks}}{{$node}} = {{$host}}
+{{end}}</textarea>
+    </label>
+    <p class="muted">Tagged Minecraft eggs remain automatic. Egg name suggestions require explicit adoption. Node fallbacks must pass the destination network and DNS policy and override the global wildcard fallback.</p>
+    <div class="toolbar">
+      <button type="submit" class="primary">Save rules</button>
+      <button type="button" id="discovery-refresh">Run discovery</button>
+    </div>
+    <p id="discovery-result" role="status"></p>
+  </form>
+</section>
+{{end}}
+<section class="card table-card">
+<div class="card-heading"><h2>Pelican and manual inventory</h2></div>
+<label class="toolbar">Search discovery <input type="search" id="discovery-search"></label>
+<table id="discovery-table">
+<thead><tr><th>Name / UUID</th><th>Node / egg</th><th>Decision</th><th>Last observed</th><th>Action</th></tr></thead>
+<tbody>{{range .Discovery.Entries}}
+<tr><td><strong>{{.Name}}</strong><br><code>{{.UUID}}</code>{{if .LinkedUUID}}<p>Linked to <code>{{.LinkedUUID}}</code></p>{{end}}</td>
+<td data-label="Node / egg">{{.NodeID}} / {{.EggID}}</td>
+<td data-label="Decision"><span class="badge">{{.State}}</span><p>{{discoveryReason .Reason}}{{if .Suspended}} · Suspended{{end}}</p></td>
+<td data-label="Last observed">{{template "time" .LastSeenAt}}{{if .Stale}}<br><span class="badge unknown">Stale</span>{{end}}</td>
+<td data-label="Action">{{if $.ManageServers}}{{if ne .Reason "linked_manual"}}<a href="/dashboard/servers?adopt={{.UUID}}">Configure / adopt</a>{{end}}{{end}}</td></tr>
+{{else}}<tr><td colspan="5">No discovery results yet. Complete setup and run discovery.</td></tr>{{end}}
+</tbody></table>
+</section>
+<section class="card table-card">
+<div class="card-heading"><h2>Egg classification</h2></div>
+<table><thead><tr><th>Egg</th><th>Rule</th><th>Suggestion</th></tr></thead>
+<tbody>{{range .Discovery.Eggs}}<tr><td>{{.ID}} · {{.Name}}</td><td data-label="Rule">{{if .Tagged}}Minecraft tag{{else if .Configured}}Configured Minecraft ID{{else}}No Minecraft classification{{end}}</td><td data-label="Suggestion">{{if .Suggestion}}Minecraft Java candidate{{else}}—{{end}}</td></tr>{{end}}</tbody></table>
+</section>
+{{end}}

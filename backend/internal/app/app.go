@@ -15,6 +15,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/bootstrap"
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
+	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	api "github.com/zurco34/pelican-mc-router/internal/http"
 	"github.com/zurco34/pelican-mc-router/internal/observability"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
@@ -105,6 +106,8 @@ func Run(ctx context.Context) error {
 	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read))
 	refresher.WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(historyStore))
 	refresher.WithPolicySource(routePolicyStore)
+	refresher.WithDiscovery(discovery.NewStore(db), runtime.NewSnapshotStore(db,
+		cfg.Router.Backend+"|"+cfg.MCRouter.APIURL+"|"+cfg.Infrared.ProxiesPath+"|"+cfg.Router.ManualCIDRs+"|"+cfg.Router.ManualDNSSuffixes+"|"+cfg.Discovery.WildcardBackendHost))
 	destinations, err := router.NewDestinationPolicy(cfg.Router.ManualCIDRs, cfg.Router.ManualDNSSuffixes)
 	if err != nil {
 		return fmt.Errorf("configure manual destination policy: %w", err)
@@ -123,7 +126,13 @@ func Run(ctx context.Context) error {
 			return nil
 		}
 
-		return fmt.Errorf("initialize runtime: %w", err)
+		// A failed upstream refresh leaves the private management interface
+		// available for diagnosis. Readiness remains degraded.
+		if runtimeManager.Discovery() == nil {
+			if restoreErr := refresher.RestoreInventory(ctx); restoreErr != nil {
+				log.Warn().Msg("startup inventory unavailable or restoration incomplete")
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -137,7 +146,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDashboard(dashboard.NewService(
+	).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),

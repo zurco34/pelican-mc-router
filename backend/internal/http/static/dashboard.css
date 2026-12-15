@@ -408,3 +408,7 @@ td a:hover { color: var(--accent); }
 @media (max-width: 600px) {
   #server-form fieldset { grid-template-columns: minmax(0, 1fr); }
 }
+
+#discovery-settings { padding: var(--space); display: grid; gap: 12px; }
+#discovery-settings label { display: grid; gap: 5px; }
+#discovery-settings textarea { width: 100%; font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--control); border-radius: 8px; padding: 8px; }
