@@ -371,3 +371,12 @@ under a separate read lock and never call the panel.
 
 See [ADR-0011](adr/ADR-0011-resilient-discovery.md) and
 [discovery operations](DISCOVERY.md) for completeness, linking and recovery.
+
+## Monitoring
+
+`internal/monitoring` owns bounded protocol probes and in-memory observations.
+The app supplies a cached runtime projection under the existing mutation lock,
+separate destination policy and backend read interfaces. Reconciliation and
+monitoring run as independent lifecycle workers and stop together. Probe results
+never become inputs to routing or readiness. See [ADR-0012](adr/ADR-0012-control-plane-monitoring.md)
+and [diagnostics operations](DIAGNOSTICS.md) for evidence and resource boundaries.

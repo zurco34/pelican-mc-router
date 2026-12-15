@@ -235,3 +235,8 @@ security-related deployment details.
 
 Under active development. Configuration formats and deployment behavior may
 change under the stable v1 compatibility policy.
+
+The v1.5.0 monitoring candidate adds [Diagnostics](docs/DIAGNOSTICS.md), with
+separate Java status, TCP, DNS/SRV and backend configuration evidence.
+Explicit deployment allowlists authorize probes. Offline servers retain routes.
+See the [milestone checklist](docs/milestones/v1.5.0-diagnostics.md) and [roadmap](docs/ROADMAP.md).

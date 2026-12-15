@@ -100,7 +100,7 @@ a partial node failure during startup retains that node's prior destinations
 while fresh evidence can still confirm suspension or deletion.
 
 The backend still must be reachable to recreate lost proxy configuration.
-Connectivity monitoring is scheduled for v1.5.0. Discovery reports describe
+Connectivity observations are available in [Diagnostics](DIAGNOSTICS.md). Discovery reports describe
 control-plane observations and desired routing.
 
 ## API and concurrency

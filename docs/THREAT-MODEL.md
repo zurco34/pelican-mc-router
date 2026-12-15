@@ -49,7 +49,8 @@ A viewer can copy or capture displayed private topology. Browser history,
 clipboard synchronization and proxy access logs can retain identifiers even
 with no-store. Restrict access on shared devices and redact detail paths in
 proxy and tracing systems. A desired route can differ from a running proxy
-after a policy change or failed refresh. The dashboard does not verify reachability.
+after a policy change or failed refresh. Desired-route views do not prove reachability. Diagnostics separately labels
+control-plane reachability evidence and its limitations.
 
 
 ## Manual destinations and route ownership
@@ -94,3 +95,19 @@ The recovery snapshot is bound to deployment, panel/domain scope, policy
 revisions and discovery rules. A mismatch prevents reapplication. Incomplete
 pagination never authorizes deletion. Readiness remains degraded while cached
 facts serve during an outage. The one-writer ownership boundary remains required.
+
+## Active monitoring
+
+Monitoring introduces outbound TCP/Java probes and DNS queries. Deployment
+CIDRs and suffixes authorize probes; validation pins literal addresses. Manual
+original names and pinned IPs must also satisfy current manual policy. Loopback,
+metadata and unsafe special networks remain denied. The browser cannot submit
+a target host or port. SRV targets are never dialed.
+
+Operator/CSRF checks, the shared scan gate, fixed budgets, bounded workers and
+cooldown protect active tests. Viewer reads do not probe. Packet parsing and
+file observations are bounded; managed symlinks and ambiguous files are rejected.
+Infrared uses a rooted file handle. Raw errors and player identities are omitted.
+Metrics contain bounded labels; sanitized export excludes all topology and
+server-supplied text. Local filesystem responsiveness and one active writer
+remain deployment assumptions. See [monitoring operations](DIAGNOSTICS.md).

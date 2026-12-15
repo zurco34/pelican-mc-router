@@ -61,3 +61,12 @@ with observation timestamps and stale labels. Configuration forms use
 revisioned saves and a separate explicit refresh action. The manual editor
 also supports a linked Pelican UUID. [Discovery previews](DISCOVERY.md#screenshots)
 show the actual rendered view.
+
+## Diagnostics evidence
+
+Diagnostics uses the shared shell and appearance modes. A server row combines
+its name and availability, with separate Java status, route configuration, DNS/SRV
+and timestamp columns. Unknown remains explicit when a check is blocked or stale.
+Only operator views include Test connection. Filtering is local; requests and
+errors update a live region with textContent. Mobile rows reuse the responsive
+table presentation. The report always names the control-plane probe boundary.

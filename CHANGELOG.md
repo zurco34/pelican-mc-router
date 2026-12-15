@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased — v1.4.0 candidate
+## v1.5.0 — Monitoring and diagnostics (unreleased candidate)
+
+- Add scheduled bounded TCP and Minecraft Java status checks with player counts,
+  advertised version, status latency and independent online/offline/unknown states.
+- Add cached authenticated Diagnostics UI, per-server operator tests, sanitized
+  aggregate exports, DNS/SRV findings and read-only backend configuration comparison.
+- Require explicit probe destination policies, IP pinning and manual-host policy
+  revalidation; bound concurrency, protocol input, scan work and interactive requests.
+- Preserve routes for offline servers and identify control-plane probe scope and
+  Infrared file-only evidence. Add bounded monitoring metrics and operational guidance.
+
+## v1.4.0 — approved and merged
 
 - Added a viewer-authorized Discovery page and API with detected, ignored, unresolved and stale observations.
 - Added revisioned custom Minecraft egg IDs, conservative type suggestions, per-node wildcard fallbacks and explicit manual/Pelican links.
