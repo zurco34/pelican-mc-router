@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — v1.2.0 candidate
+## Unreleased — v1.3.0 candidate
+
+- Added persistent independent servers and per-field Pelican overrides, allocation selection, forced classification, disable, deletion and reset through the dashboard.
+- Added authorized preview and configuration APIs with revision protection, CSRF and serialized reconciliation.
+- Added explicit destination CIDR and DNS suffix policies with IP pinning.
+- Added durable mc-router ownership and Infrared alias grouping with foreign domain collision checks.
+- Added migrations 0008 and 0009. Preserve the SQLite volume and review legacy backend ownership before destination changes. Rollback requires the pre-upgrade database.
+
+
+## v1.2.0 — approved and merged
 
 - Redesigned the dashboard and added viewer-authorized server details, inventory and desired-route views.
 - Added a read-only unified inventory API and last successful inventory refresh time.

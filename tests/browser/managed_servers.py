@@ -1,0 +1,88 @@
+"""Exercise production management handlers, SQLite and Infrared through the UI."""
+import os
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+origin, viewer = sys.argv[1:]
+with sync_playwright() as driver:
+    browser = driver.chromium.launch()
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(viewer + "/dashboard/servers")
+    expect(page.locator("#open-server-editor")).to_have_count(0)
+    page.goto(origin + "/dashboard/servers")
+    page.locator("#open-server-editor").click()
+    form = page.locator("#server-form")
+    expect(form.locator("fieldset")).to_be_enabled()
+    form.locator('[name="name"]').fill("Manual world")
+    form.locator('[name="backend_host"]').fill("127.0.0.1")
+    form.locator('[name="backend_port"]').fill("25566")
+    form.locator('[name="primary_hostname"]').fill("manual.example.test")
+    form.locator('[name="aliases"]').fill("alias.example.test\nanother.example.test")
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#server-editor-result")).to_contain_text("outside")
+    expect(page.locator("#apply-server-change")).to_be_disabled()
+    form.locator('[name="backend_host"]').fill("192.0.2.10")
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#server-preview")).to_be_visible()
+    expect(page.locator("#server-preview-routes")).to_contain_text("alias.example.test")
+    if output := os.environ.get("MANAGED_SERVER_SCREENSHOTS"):
+        Path(output).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(output) / "server-editor-light.png"))
+        page.locator("#theme-toggle").evaluate("(e) => e.value='dark'")
+        page.evaluate("document.documentElement.dataset.theme='dark'")
+        page.screenshot(path=str(Path(output) / "server-editor-dark.png"))
+    for width in (390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert form.evaluate("(e) => e.scrollWidth <= e.clientWidth")
+    page.set_viewport_size({"width":1280,"height":900})
+    if axe := os.environ.get("DASHBOARD_AXE"):
+        page.evaluate(Path(axe).read_text())
+        violations=page.evaluate("""async () => (await axe.run(document, {
+          runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}
+        })).violations.map(v => [v.id,v.nodes.map(n => n.target)])""")
+        assert not violations, violations
+    page.on("dialog", lambda d: d.accept())
+    page.locator("#apply-server-change").click()
+    page.wait_for_url("**/dashboard/servers/manual-*")
+    expect(page.locator("h1")).to_have_text("Manual world")
+    expect(page.locator("main")).to_contain_text("another.example.test")
+    page.reload()
+    page.locator("#open-server-editor").click()
+    expect(form.locator("fieldset")).to_be_enabled()
+    expect(form.locator('[name="aliases"]')).to_have_value("alias.example.test\nanother.example.test")
+    form.locator('[name="disabled"]').check()
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#apply-server-change")).to_be_enabled()
+    page.locator("#apply-server-change").click()
+    expect(page.locator("main .badge").first).to_have_text("excluded")
+    page.locator("#open-server-editor").click()
+    expect(form.locator("fieldset")).to_be_enabled()
+    form.locator('[name="mode"]').select_option("delete")
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#apply-server-change")).to_be_enabled()
+    page.locator("#apply-server-change").click()
+    page.wait_for_url("**/dashboard/servers")
+    expect(page.locator("table")).not_to_contain_text("Manual world")
+    page.get_by_role("link", name="Automatic", exact=True).click()
+    page.locator("#open-server-editor").click()
+    expect(form.locator("fieldset")).to_be_enabled()
+    form.locator('[name="backend_host"]').fill("192.0.2.7")
+    form.locator('[name="backend_port"]').fill("25570")
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#apply-server-change")).to_be_enabled()
+    page.locator("#apply-server-change").click()
+    expect(page.locator("main")).to_contain_text("192.0.2.7")
+    page.locator("#open-server-editor").click()
+    expect(form.locator("fieldset")).to_be_enabled()
+    form.locator('[name="mode"]').select_option("automatic")
+    form.get_by_role("button", name="Preview routes").click()
+    expect(page.locator("#apply-server-change")).to_be_enabled()
+    page.locator("#apply-server-change").click()
+    page.wait_for_url("**/dashboard/servers")
+    expect(page.locator("table")).to_contain_text("192.0.2.3")
+    assert not errors, errors
+    browser.close()
