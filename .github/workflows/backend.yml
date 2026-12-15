@@ -93,7 +93,8 @@ jobs:
 
   browser:
     name: Dashboard browser checks
-    runs-on: ubuntu-latest
+    # The pinned Chromium headless shell supports Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
