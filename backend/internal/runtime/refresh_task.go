@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -48,7 +49,8 @@ type ReconciliationEventRecorder interface {
 }
 
 type RefreshTask struct {
-	refreshLock chan struct{}
+	panelTransport pelican.TransportFactory
+	refreshLock    chan struct{}
 
 	store               SettingsStore
 	timeout             time.Duration
@@ -442,6 +444,9 @@ func (r *RefreshTask) buildRuntimeServicesFor(runtimeSettings settings.Settings)
 }
 
 func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, policies router.PolicySource) (DiscoveryService, RoutingService, error) {
+	return r.buildRuntimeCandidate(runtimeSettings, policies, nil, nil)
+}
+func (r *RefreshTask) buildRuntimeCandidate(runtimeSettings settings.Settings, policies router.PolicySource, configuration *discovery.Configuration, transport http.RoundTripper) (DiscoveryService, RoutingService, error) {
 	if runtimeSettings.PelicanSecretName != "" {
 		if r.secretResolver == nil {
 			return nil, nil, fmt.Errorf("resolve Pelican credential: secret resolver is unavailable")
@@ -454,11 +459,21 @@ func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, 
 		clear(secret)
 	}
 
+	if transport == nil && r.panelTransport != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+		var err error
+		transport, err = r.panelTransport(ctx, runtimeSettings.PelicanURL)
+		cancel()
+		if err != nil {
+			return nil, nil, errors.New("panel destination policy denied")
+		}
+	}
 	pelicanClient, err := pelican.NewClient(pelican.Config{
-		BaseURL: runtimeSettings.PelicanURL,
-		APIKey:  runtimeSettings.PelicanAPIKey,
-		Timeout: r.timeout,
-		Retry:   r.retry,
+		Transport: transport,
+		BaseURL:   runtimeSettings.PelicanURL,
+		APIKey:    runtimeSettings.PelicanAPIKey,
+		Timeout:   r.timeout,
+		Retry:     r.retry,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf(
@@ -468,7 +483,9 @@ func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, 
 	}
 
 	cfg := discovery.Configuration{}
-	if r.discoveryStore != nil {
+	if configuration != nil {
+		cfg = *configuration
+	} else if r.discoveryStore != nil {
 		saved, err := r.discoveryStore.Load(context.Background())
 		if err != nil {
 			return nil, nil, fmt.Errorf("load discovery rules: %w", err)

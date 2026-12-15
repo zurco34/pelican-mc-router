@@ -111,3 +111,9 @@ Infrared uses a rooted file handle. Raw errors and player identities are omitted
 Metrics contain bounded labels; sanitized export excludes all topology and
 server-supplied text. Local filesystem responsiveness and one active writer
 remain deployment assumptions. See [monitoring operations](DIAGNOSTICS.md).
+
+## Browser configuration and bootstrap
+
+The public setup HTML is an empty, uninitialized-only form with no topology or authority. Mounted-token authorization and CSRF protect bootstrap operations; every bootstrap path locks on activation. Normal reads require viewer access and mutations require operator plus CSRF. Export excludes both credential values and mounted-secret names. Imported fields cannot expand deployment network authority.
+
+New browser panel operations require pinned CIDR/DNS authorization and refuse redirects and environment proxies. Preview hashes bind the full configuration and fresh route plan. Apply serializes with existing mutations and commits configuration atomically after backend success, with bounded compensation. History stores bounded states/revisions only. See [ADR-0013](adr/ADR-0013-transactional-web-management.md).

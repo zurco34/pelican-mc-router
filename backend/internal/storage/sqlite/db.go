@@ -30,6 +30,10 @@ func Open(cfg Config) (*sql.DB, error) {
 		return nil, fmt.Errorf("open SQLite database: %w", err)
 	}
 
+	// One control-plane writer shares this connection with cached option reads.
+	// Serialize SQLite access to avoid lock upgrades racing bootstrap promotion.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping SQLite database: %w", err)

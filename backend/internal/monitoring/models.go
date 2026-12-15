@@ -74,6 +74,7 @@ type RouteDifference struct {
 	State    string `json:"state"`
 }
 type Report struct {
+	configurationKey      string
 	RouteDifferences      []RouteDifference `json:"route_differences"`
 	DifferencesOmitted    int               `json:"differences_omitted"`
 	Network               string            `json:"network"`

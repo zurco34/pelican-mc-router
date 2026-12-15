@@ -1,0 +1,138 @@
+//go:build browser
+
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
+	"github.com/zurco34/pelican-mc-router/internal/bootstrap"
+	"github.com/zurco34/pelican-mc-router/internal/dashboard"
+	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
+	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/management"
+	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/pelican"
+	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
+	"github.com/zurco34/pelican-mc-router/internal/router"
+	"github.com/zurco34/pelican-mc-router/internal/router/infrared"
+	"github.com/zurco34/pelican-mc-router/internal/runtime"
+	"github.com/zurco34/pelican-mc-router/internal/settings"
+	"github.com/zurco34/pelican-mc-router/internal/setup"
+	"github.com/zurco34/pelican-mc-router/internal/storage/sqlite"
+	"github.com/zurco34/pelican-mc-router/pkg/buildinfo"
+)
+
+func TestManagementBrowser(t *testing.T) {
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/nodes":
+			w.Write([]byte(`{"data":[]}`))
+		case "/servers":
+			w.Write([]byte(`{"data":[{"attributes":{"uuid":"auto-uuid","name":"Automatic","node":1,"egg":1,"allocation":1}}],"meta":{"pagination":{"current_page":1,"total_pages":1,"total":1}}}`))
+		case "/eggs":
+			w.Write([]byte(`{"data":[{"attributes":{"id":1,"tags":["minecraft"]}}]}`))
+		case "/nodes/1/allocations":
+			w.Write([]byte(`{"data":[{"attributes":{"id":1,"ip":"192.0.2.3","port":25565}}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer panel.Close()
+	path := filepath.Join(t.TempDir(), "management.db")
+	db, err := sqlite.Open(sqlite.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := settings.NewStore(db)
+	policies := routepolicy.NewStore(db)
+	rules := discovery.NewStore(db)
+	options := management.NewStore(db, management.Options{DiscoveryIntervalSeconds: 30, Monitoring: management.Monitoring{IntervalSeconds: 60, TimeoutMS: 1000, Concurrency: 2, ExpectedProxyIPs: []string{}, PublicPort: 25565}})
+	controller, err := infrared.NewController(infrared.Config{Directory: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncer, err := router.NewSynchronizer(controller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker := runtime.NewReconciliationTracker()
+	manager := runtime.New()
+	history := operationalhistory.NewStore(db)
+	actions := actionhistory.NewStore(db)
+	refresh := runtime.NewRefreshTask(store, time.Second, "", manager, syncer, tracker, nil).WithPolicySource(policies).WithDiscovery(rules, runtime.NewSnapshotStore(db, "management-browser")).WithSecretResolver(runtime.SecretResolverFunc(func(name string) ([]byte, error) {
+		if name != "mounted-pelican-fixture" {
+			return nil, errors.New("unknown fixture reference")
+		}
+		return []byte("fixture-pelican-value"), nil
+	})).WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(history))
+	destinations, err := router.NewDestinationPolicy("192.0.2.0/24", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers := runtime.NewManagedServers(refresh, policies, destinations)
+	factory := pelican.TransportFactory(func(_ context.Context, url string) (http.RoundTripper, error) {
+		if url != panel.URL {
+			return nil, management.ErrPanelPolicy
+		}
+		return http.DefaultTransport.(*http.Transport).Clone(), nil
+	})
+	configuration := runtime.NewConfigurationManager(refresh, store, policies, rules, options, factory, nil)
+	setupService := setup.NewService(store, nil, nil)
+	serve := func(role string) *httptest.Server {
+		auth := fakeDashboardAuthorizer{}
+		if role == "viewer" {
+			auth.operatorErr = dashboardauth.ErrForbidden
+		}
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "v1.6.0-dev", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		if role == "bootstrap" {
+			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			server.WithBootstrapAuthorization(bootstrapAuth)
+		}
+		return httptest.NewServer(server.Router())
+	}
+	bootstrapServer, operator, viewer := serve("bootstrap"), serve("operator"), serve("viewer")
+	defer bootstrapServer.Close()
+	defer operator.Close()
+	defer viewer.Close()
+	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL)
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	if err := command.Run(); err != nil {
+		t.Fatal(err)
+	}
+	// Reopen durable state with different defaults after all browser writes.
+	recovered, err := sqlite.Open(sqlite.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer recovered.Close()
+	active, err := settings.NewStore(recovered).Load()
+	if err != nil || active.RouterDomain != "restored.example.test" || active.PelicanSecretName != "mounted-pelican-fixture" || active.PelicanAPIKey != "" {
+		t.Fatal("runtime configuration did not survive reopening")
+	}
+	restoredOptions, _, state, _, err := management.NewStore(recovered, management.Options{}).Load(t.Context())
+	if err != nil || state != "applied" || restoredOptions.DiscoveryIntervalSeconds != 14 || restoredOptions.Monitoring.TimeoutMS != 700 || restoredOptions.Monitoring.Concurrency != 3 {
+		t.Fatal("operational settings did not persist")
+	}
+	registered, err := routepolicy.NewStore(recovered).List(t.Context())
+	if err != nil || len(registered) != 1 || registered[0].Configuration == nil || !registered[0].Configuration.Manual {
+		t.Fatal("manual registration lost through import")
+	}
+	raw, _ := json.Marshal(registered)
+	if len(raw) == 0 {
+		t.Fatal("missing restored policy")
+	}
+}

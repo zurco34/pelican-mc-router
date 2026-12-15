@@ -138,3 +138,5 @@ Configure the monitoring CIDRs as well as the existing manual destination
 policy to enable Java/TCP checks. Probes revalidate original hostnames and
 pinned addresses against current manual policy. Offline and unknown findings
 never delete manual configuration or its routes. See [Diagnostics](DIAGNOSTICS.md).
+
+Configuration export/import includes stable registrations, overrides and aliases. Full-document application advances policy revisions, so old server editor forms must reload. Network authorization is retained by the deployment. See [web administration](MANAGEMENT.md).

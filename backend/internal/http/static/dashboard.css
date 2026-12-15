@@ -426,3 +426,16 @@ td a:hover { color: var(--accent); }
 @media (max-width: 1000px) {
   #diagnostics-table td:first-child { display: block; }
 }
+
+#configuration-form { padding: var(--space); }
+#configuration-form fieldset { min-width: 0; border: 0; padding: 0; display: grid; gap: 16px; }
+#configuration-form label { display: grid; gap: 6px; font-size: .875rem; }
+#configuration-form input { min-width: 0; width: 100%; }
+#configuration-form .toolbar { padding: 0; gap: 8px; }
+#configuration-feedback { padding-top: 16px; }
+.management-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.management-note { padding: var(--space); color: var(--muted); }
+.management-links { display: flex; flex-wrap: wrap; gap: 12px; }
+@media(max-width:600px) { .management-grid { grid-template-columns: minmax(0,1fr); } }
+
+.management-section + .management-section { margin-top: 24px; }

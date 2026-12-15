@@ -70,6 +70,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("dashboard_auth.operator_role", "operator")
 	v.SetDefault("dashboard_auth.discovery_timeout", 5*time.Second)
 
+	v.SetDefault("management.panel_cidrs", "")
+	v.SetDefault("management.panel_dns_suffixes", "")
 	v.SetDefault("monitoring.interval", 60*time.Second)
 	v.SetDefault("monitoring.timeout", 3*time.Second)
 	v.SetDefault("monitoring.concurrency", 4)

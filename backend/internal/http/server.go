@@ -17,6 +17,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
+	"github.com/zurco34/pelican-mc-router/internal/router"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
 	"github.com/zurco34/pelican-mc-router/internal/secretfile"
 	"github.com/zurco34/pelican-mc-router/internal/settings"
@@ -73,6 +74,9 @@ type setupRequest struct {
 }
 
 type Server struct {
+	configuration        configurationManager
+	backendObserver      router.RouteObserver
+	deployment           DeploymentInfo
 	monitor              monitorService
 	discoveryManager     discoveryManager
 	managedServers       serverManager
@@ -152,6 +156,22 @@ func (s *Server) Router() http.Handler {
 	router := chi.NewRouter()
 
 	router.Get("/", s.managementViewer(http.RedirectHandler("/dashboard", http.StatusTemporaryRedirect).ServeHTTP))
+	router.Get("/setup", s.setupPage)
+	router.Get("/dashboard/activity", s.managementViewer(s.dashboardPage("activity")))
+	router.Get("/dashboard/settings", s.managementViewer(s.dashboardPage("settings")))
+	router.Get("/dashboard/about", s.managementViewer(s.dashboardPage("about")))
+	router.Get("/api/v1/configuration", s.managementViewer(s.readConfiguration))
+	router.Get("/api/v1/configuration/export", s.managementViewer(s.exportConfiguration))
+	router.Get("/api/v1/configuration/history", s.managementViewer(s.configurationHistory))
+	router.Post("/api/v1/configuration/preview", s.managementOperator(s.changeConfiguration(true, false)))
+	router.Put("/api/v1/configuration", s.managementOperator(s.changeConfiguration(false, false)))
+	router.Post("/api/v1/configuration/test-panel", s.managementOperator(s.testPanel))
+	router.Post("/api/v1/configuration/test-backend", s.managementOperator(s.testBackend))
+	router.Get("/api/v1/browser-setup", s.bootstrapOnly(s.readConfiguration))
+	router.Post("/api/v1/browser-setup", s.bootstrapOnly(s.changeConfiguration(false, true)))
+	router.Post("/api/v1/browser-setup/preview", s.bootstrapOnly(s.changeConfiguration(true, true)))
+	router.Post("/api/v1/browser-setup/test-panel", s.bootstrapOnly(s.testPanel))
+	router.Post("/api/v1/browser-setup/test-backend", s.bootstrapOnly(s.testBackend))
 	router.Get("/health", healthHandler)
 	router.Get("/metrics", s.metrics.ServeHTTP)
 	router.Get("/ready", s.ready)

@@ -1,6 +1,7 @@
 package pelican
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/zurco34/pelican-mc-router/internal/retry"
@@ -8,8 +9,9 @@ import (
 
 // Config contains the configuration for the Pelican API client.
 type Config struct {
-	BaseURL string
-	APIKey  string
+	Transport http.RoundTripper
+	BaseURL   string
+	APIKey    string
 
 	Timeout time.Duration
 	Retry   retry.Config

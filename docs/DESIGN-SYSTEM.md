@@ -70,3 +70,7 @@ and timestamp columns. Unknown remains explicit when a check is blocked or stale
 Only operator views include Test connection. Filtering is local; requests and
 errors update a live region with textContent. Mobile rows reuse the responsive
 table presentation. The report always names the control-plane probe boundary.
+
+## Complete management flows
+
+Settings, Activity, About and Setup share the embedded shell, theme restoration and focus styles. Forms distinguish preview, pending, applied and failed outcomes. Confirmations precede full configuration application. Viewer pages omit mutation controls. Imports load a candidate for review; exports explicitly exclude secrets. Live feedback uses textContent and status regions. Mobile forms use a single column and history tables reuse responsive rows.

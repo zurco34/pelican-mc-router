@@ -71,7 +71,7 @@ func TestOpenAPIContractMatchesRegisteredRoutes(t *testing.T) {
 		if !registered[route] {
 			t.Errorf("OpenAPI route %s is not registered", route)
 		}
-		if route != "GET /health" && route != "GET /ready" && route != "GET /metrics" && (operation.Security == nil || len(*operation.Security) == 0) {
+		if route != "GET /health" && route != "GET /ready" && route != "GET /metrics" && route != "GET /setup" && (operation.Security == nil || len(*operation.Security) == 0) {
 			t.Errorf("management route %s has no security requirement", route)
 		}
 	}

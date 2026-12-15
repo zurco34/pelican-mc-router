@@ -455,3 +455,26 @@ func TestRouteDifferencesAreDetailedBoundedAndSanitized(t *testing.T) {
 		t.Fatal("difference budget not enforced")
 	}
 }
+func TestOperationalConfigChangeInvalidatesOldResults(t *testing.T) {
+	targets := []Target{target()}
+	s := fixture(t, &targets)
+	s.dialer = responseDial(goodStatus)
+	cfg := s.cfg
+	s.WithConfigurationSource(func(context.Context) (Config, error) { return cfg, nil })
+	if err := s.Run(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if s.Snapshot(t.Context()).Results[0].State != "online" {
+		t.Fatal("missing initial status")
+	}
+	cfg.ExpectedProxyIPs = []string{"192.0.2.91"}
+	if s.Snapshot(t.Context()).Results[0].State != "unknown" {
+		t.Fatal("old DNS expectation retained status")
+	}
+	if err := s.Run(t.Context(), target().ID); err != nil {
+		t.Fatal(err)
+	}
+	if s.Snapshot(t.Context()).Results[0].State != "online" {
+		t.Fatal("interactive result lost after operational change")
+	}
+}

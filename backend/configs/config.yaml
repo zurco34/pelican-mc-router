@@ -51,3 +51,8 @@ monitoring:
   dns_suffixes: ""
   expected_proxy_ips: ""
   public_port: 25565
+
+# Browser-selected Pelican API endpoints require explicit network authority.
+management:
+  panel_cidrs: ""
+  panel_dns_suffixes: ""

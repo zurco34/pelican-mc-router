@@ -41,7 +41,7 @@ source /tmp/pmr-browser/bin/activate
 python -m pip install playwright==1.56.0
 python -m playwright install --only-shell chromium
 cd backend
-GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics)Browser$' ./internal/http
+GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics|Management)Browser$' ./internal/http
 ```
 
 Set `DASHBOARD_SCREENSHOTS` to an absolute output directory before the test
@@ -133,3 +133,9 @@ result invalidation, concurrent reads, extra owned routes, DNS/SRV comparison,
 backend read failures, busy locks, file symlinks, export sanitization and
 low-cardinality labels. HTTP tests validate actual responses against OpenAPI.
 App tests prove monitoring reads cached discovery and leaves desired routes intact.
+
+## v1.6.0 administration
+
+The Management browser workflow uses real SQLite, the runtime coordinator, a loopback fake panel and Infrared files. It completes mounted-token setup, locks bootstrap access, tests connections, changes operational settings, registers a server and aliases, rejects a stale settings form, exports/imports a complete document and reopens durable state. It checks viewer restrictions, unknown credential fields, denied endpoints, keyboard navigation, mobile widths 320/390 and axe accessibility. `MANAGEMENT_SCREENSHOTS` captures the actual pages. Loopback authority exists only in the isolated fixture.
+
+Runtime tests cover both adapters, dry-run isolation, stale tokens/revisions, complete discovery requirements, denied destinations, concurrent settings changes, pending setup promotion and transaction failure compensation. Store tests reopen pending state and verify interrupted recovery; scheduler and monitoring tests cover live options. HTTP tests validate schemas and the strictly limited public setup exception.

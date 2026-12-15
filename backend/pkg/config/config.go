@@ -1,6 +1,7 @@
 package config
 
 type Config struct {
+	Management    ManagementConfig    `mapstructure:"management"`
 	Monitoring    MonitoringConfig    `mapstructure:"monitoring"`
 	Server        ServerConfig        `mapstructure:"server"`
 	Database      DatabaseConfig      `mapstructure:"database"`

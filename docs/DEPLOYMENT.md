@@ -680,3 +680,7 @@ No schema migration or extra container is required. Existing hardened container
 settings remain in effect. Configuration changes require restart. Monitoring
 never removes offline routes or changes readiness. Review [Diagnostics](DIAGNOSTICS.md)
 for bounds, interpretation, privacy and rollback.
+
+## v1.6.0 management candidate
+
+Take an offline backup before migration 0011. Configure the new panel CIDR/DNS policy in `.env.example` for browser setup and endpoint tests. Keep OIDC and mounted secrets deployment-managed. Visit `/setup` before activation, then use Settings through the verified OIDC proxy. Saved operational options override environment defaults without restart; network authority and backend selection still require restart. Rollback requires the prior database and image together. See [web administration](MANAGEMENT.md).

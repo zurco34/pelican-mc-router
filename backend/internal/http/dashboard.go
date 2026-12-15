@@ -11,11 +11,18 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 )
 
 type dashboardPageModel struct {
+	Configuration                   management.Snapshot
+	ConfigurationEvents             []management.Event
+	ActionEvents                    []actionhistory.Event
+	Deployment                      DeploymentInfo
+	CanConfigure                    bool
+	GoVersion                       string
 	Monitoring                      monitoring.Report
 	MonitorUnavailable, CanDiagnose bool
 	Discovery                       discovery.Report

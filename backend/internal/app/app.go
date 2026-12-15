@@ -17,6 +17,8 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	api "github.com/zurco34/pelican-mc-router/internal/http"
+	"github.com/zurco34/pelican-mc-router/internal/management"
+	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/observability"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -59,9 +61,27 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("create secret reader: %w", err)
 	}
 
+	var panelTransport pelican.TransportFactory
+	if cfg.Management.PanelCIDRs != "" {
+		panelPolicy, err := router.NewDestinationPolicy(cfg.Management.PanelCIDRs, cfg.Management.PanelDNSSuffixes)
+		if err != nil {
+			return fmt.Errorf("configure panel policy: %w", err)
+		}
+		panelTransport = pelican.PinnedTransport(panelPolicy)
+	}
+
 	validator := setup.NewPelicanValidator(
 		setup.PelicanClientFactoryFunc(
 			func(cfg pelican.Config) (setup.PelicanNodeLister, error) {
+				if panelTransport != nil {
+					bounded, cancel := context.WithTimeout(ctx, cfg.Timeout)
+					defer cancel()
+					transport, err := panelTransport(bounded, cfg.BaseURL)
+					if err != nil {
+						return nil, err
+					}
+					cfg.Transport = transport
+				}
 				return pelican.NewClient(cfg)
 			},
 		),
@@ -122,6 +142,22 @@ func Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("configure monitoring: %w", err)
 	}
+	optionsStore := management.NewStore(db, defaultManagementOptions(*cfg))
+	if err := optionsStore.Recover(ctx); err != nil {
+		return fmt.Errorf("recover operational settings: %w", err)
+	}
+	updates := make(chan struct{}, 1)
+	configurationManager := runtime.NewConfigurationManager(refresher, settingsStore, routePolicyStore, discovery.NewStore(db), optionsStore, panelTransport, func() {
+		select {
+		case updates <- struct{}{}:
+		default:
+		}
+		monitor.Wake()
+	})
+	monitor.WithConfigurationSource(func(ctx context.Context) (monitoring.Config, error) {
+		options, err := storedMonitoringOptions(ctx, optionsStore)
+		return options.Monitoring.Config(), err
+	})
 	setupService := setup.NewService(
 		settingsStore,
 		validator,
@@ -154,7 +190,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
+	).WithConfiguration(configurationManager, routeController.(router.RouteObserver), api.DeploymentInfo{Backend: cfg.Router.Backend, ManualCIDRs: cfg.Router.ManualCIDRs, ManualDNSSuffixes: cfg.Router.ManualDNSSuffixes, MonitoringCIDRs: cfg.Monitoring.CIDRs, MonitoringDNSSuffixes: cfg.Monitoring.DNSSuffixes, PanelCIDRs: cfg.Management.PanelCIDRs, PanelDNSSuffixes: cfg.Management.PanelDNSSuffixes}).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),
@@ -201,7 +237,15 @@ func Run(ctx context.Context) error {
 		defer cancel()
 		results := make(chan error, 2)
 		go func() { results <- monitor.Serve(workerCtx) }()
-		go func() { results <- runtimeScheduler.Run(workerCtx, cfg.Discovery.Interval, refresher) }()
+		go func() {
+			results <- runtimeScheduler.RunDynamic(workerCtx, func(ctx context.Context) (time.Duration, error) {
+				options, err := storedMonitoringOptions(ctx, optionsStore)
+				if err != nil {
+					return cfg.Discovery.Interval, nil
+				}
+				return time.Duration(options.DiscoveryIntervalSeconds * float64(time.Second)), nil
+			}, updates, refresher)
+		}()
 		first := <-results
 		cancel()
 		second := <-results

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pelican MC Router API
-  version: 1.5.0
+  version: 1.6.0
   description: Stable v1 management API. Credentials and raw backend diagnostics are never returned.
 paths:
   /:
@@ -286,6 +286,214 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /dashboard/activity:
+    get:
+      operationId: dashboardActivity
+      summary: Authenticated activity page (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/settings:
+    get:
+      operationId: dashboardSettings
+      summary: Authenticated settings page (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/about:
+    get:
+      operationId: dashboardAbout
+      summary: Authenticated about page (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /setup:
+    get:
+      operationId: browserSetupForm
+      summary: Empty bootstrap form, only while uninitialized
+      description: No credentials, topology or configuration are returned. All setup data and mutations require the mounted bootstrap token. The form and setup APIs lock after activation.
+      security: []
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '404': {description: Setup already active}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration:
+    get:
+      operationId: getConfiguration
+      summary: Secret-free active configuration (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: applyConfiguration
+      summary: Apply freshly revalidated preview transactionally (operator)
+      security: [{oidcBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration/export:
+    get:
+      operationId: exportConfiguration
+      summary: Portable configuration without credentials or mounted-secret references (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationDocument'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration/history:
+    get:
+      operationId: getConfigurationHistory
+      summary: Bounded non-identifying configuration history (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationHistory'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration/preview:
+    post:
+      operationId: previewConfiguration
+      summary: Validate full document and preview all desired routes (operator)
+      security: [{oidcBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration/test-panel:
+    post:
+      operationId: testPanelConnection
+      summary: Test policy-authorized mounted Pelican credential (operator)
+      security: [{oidcBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/PanelConnectionResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/configuration/test-backend:
+    post:
+      operationId: testBackendConnection
+      summary: Read the deployment-selected backend configuration (operator)
+      security: [{oidcBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/BackendConnectionResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/browser-setup:
+    get:
+      operationId: getBrowserSetupConfiguration
+      summary: Bootstrap-authorized initial defaults
+      security: [{bootstrapBearer: []}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applyBrowserSetup
+      summary: Activate pending setup and lock bootstrap access
+      security: [{bootstrapBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/browser-setup/preview:
+    post:
+      operationId: previewBrowserSetup
+      summary: Bootstrap-authorized candidate preview
+      security: [{bootstrapBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/browser-setup/test-panel:
+    post:
+      operationId: testBootstrapPanel
+      summary: Bootstrap-authorized Pelican connection test
+      security: [{bootstrapBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConfigurationChange'}}}}
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/PanelConnectionResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/browser-setup/test-backend:
+    post:
+      operationId: testBootstrapBackend
+      summary: Bootstrap-authorized configured backend read
+      security: [{bootstrapBearer: []}]
+      parameters: [{name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}]
+      responses:
+        '200': {description: Authorized result, content: {application/json: {schema: {$ref: '#/components/schemas/BackendConnectionResult'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bootstrapBearer: {type: http, scheme: bearer, description: Mounted one-time bootstrap token; only while setup is incomplete.}
@@ -320,6 +528,110 @@ components:
     ActionHistory: {description: Bounded sensitive actions, content: {application/json: {schema: {$ref: '#/components/schemas/ActionHistory'}}}}
     ManualReconcile: {description: Reconciliation completed, content: {application/json: {schema: {$ref: '#/components/schemas/ManualReconcile'}}}}
   schemas:
+    OperationalOptions:
+      type: object
+      additionalProperties: false
+      required: [discovery_interval_seconds, monitoring]
+      properties:
+        discovery_interval_seconds: {type: number, exclusiveMinimum: 0, maximum: 86400}
+        monitoring:
+          type: object
+          additionalProperties: false
+          required: [interval_seconds, timeout_ms, concurrency, expected_proxy_ips, public_port]
+          properties:
+            interval_seconds: {type: integer, minimum: 10, maximum: 86400}
+            timeout_ms: {type: integer, minimum: 100, maximum: 10000}
+            concurrency: {type: integer, minimum: 1, maximum: 16}
+            expected_proxy_ips: {type: array, maxItems: 32, items: {type: string}}
+            public_port: {type: integer, minimum: 1, maximum: 65535}
+    ConfigurationDocument:
+      type: object
+      additionalProperties: false
+      required: [schema_version, panel_url, router_domain, options, discovery, servers]
+      properties:
+        schema_version: {type: integer, enum: [1]}
+        panel_url: {type: string, maxLength: 2048}
+        router_domain: {type: string, maxLength: 253}
+        options: {$ref: '#/components/schemas/OperationalOptions'}
+        discovery:
+          type: object
+          additionalProperties: false
+          required: [egg_ids, node_fallbacks]
+          properties:
+            egg_ids: {type: array, maxItems: 256, items: {type: integer, minimum: 1}}
+            node_fallbacks: {type: object, maxProperties: 256, additionalProperties: {type: string}}
+        servers:
+          type: array
+          maxItems: 512
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, primary_hostname, aliases, excluded, configuration]
+            properties:
+              id: {type: string, maxLength: 128}
+              primary_hostname: {type: string, maxLength: 253}
+              aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
+              excluded: {type: boolean}
+              configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    ConfigurationSnapshot:
+      type: object
+      additionalProperties: false
+      required: [revision, configuration, credential_configured, status, status_at]
+      properties:
+        revision: {type: string, pattern: '^[a-f0-9]{64}$'}
+        configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
+        credential_configured: {type: boolean}
+        status: {type: string, enum: [unchanged, pending, applied, failed]}
+        status_at: {type: string, format: date-time}
+    ConfigurationChange:
+      type: object
+      additionalProperties: false
+      required: [revision, configuration]
+      properties:
+        revision: {type: string, pattern: '^[a-f0-9]{64}$'}
+        configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
+        pelican_secret_name: {type: string, maxLength: 128, description: Optional mounted credential reference. Never exported.}
+        preview_token: {type: string, maxLength: 64}
+    ConfigurationResult:
+      type: object
+      additionalProperties: false
+      required: [status, preview_token, routes, route_count, routes_omitted, recovery_snapshot]
+      properties:
+        status: {type: string, enum: [preview, applied]}
+        preview_token: {type: string, pattern: '^[a-f0-9]{64}$'}
+        routes: {type: array, maxItems: 1000, items: {$ref: '#/components/schemas/Route'}}
+        route_count: {type: integer, minimum: 0}
+        routes_omitted: {type: integer, minimum: 0}
+        recovery_snapshot: {type: boolean}
+    ConfigurationHistory:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [occurred_at, revision, state]
+            properties:
+              occurred_at: {type: string, format: date-time}
+              revision: {type: integer, minimum: 1}
+              state: {type: string, enum: [pending, applied, failed]}
+    PanelConnectionResult:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, enum: [connected]}
+    BackendConnectionResult:
+      type: object
+      additionalProperties: false
+      required: [status, source]
+      properties:
+        status: {type: string, enum: [configuration_readable]}
+        source: {type: string, enum: [mc_router_api, infrared_files]}
     Diagnostics:
       type: object
       additionalProperties: false

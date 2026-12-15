@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	goruntime "runtime"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -72,12 +73,39 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 			return
 		}
 		model := dashboardPageModel{Snapshot: snapshot, Page: page, Inventory: s.inventoryView(ctx)}
+		model.Deployment = s.deployment
+		model.GoVersion = goruntime.Version()
+		model.CanConfigure = s.configuration != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil && (s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		status := http.StatusOK
 		if page == "servers" || page == "details" || page == "discovery" {
 			model.ManageServers = s.managedServers != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil &&
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "settings":
+			if s.configuration == nil {
+				model.StatusUnavailable = true
+				status = 503
+			} else {
+				model.Configuration, err = s.configuration.Snapshot(ctx)
+				if err != nil {
+					model.StatusUnavailable = true
+					status = 503
+				}
+			}
+		case "activity":
+			if s.operationalHistory != nil {
+				model.Events, err = s.operationalHistory.List(ctx, 100)
+				model.HistoryUnavailable = err != nil
+			}
+			if s.actionHistoryReader != nil {
+				model.ActionEvents, err = s.actionHistoryReader.List(ctx, 100)
+				model.HistoryUnavailable = model.HistoryUnavailable || err != nil
+			}
+			if s.configuration != nil {
+				model.ConfigurationEvents, err = s.configuration.History(ctx)
+				model.HistoryUnavailable = model.HistoryUnavailable || err != nil
+			}
 		case "diagnostics":
 			model.MonitorUnavailable = s.monitor == nil
 			if s.monitor != nil {
