@@ -1,8 +1,35 @@
 # Roadmap
 
-Released work is documented in the [changelog](../CHANGELOG.md). This roadmap
-describes planned work only; it does not change the behavior of a released
-image.
+## Product milestones
+
+See the [product vision](PRODUCT-VISION.md) and the acceptance checklist for each milestone.
+The v1.1.0 release is the starting point. Only v1.2.0 is in development.
+
+- [ ] [v1.2.0 — Visual overhaul and server inventory](milestones/v1.2.0-interface-overhaul.md)
+- [ ] [v1.3.0 — Manual server management](milestones/v1.3.0-manual-management.md)
+- [ ] [v1.4.0 — Intelligent discovery](milestones/v1.4.0-intelligent-discovery.md)
+- [ ] [v1.5.0 — Monitoring and diagnostics](milestones/v1.5.0-diagnostics.md)
+- [ ] [v1.6.0 — Complete management interface](milestones/v1.6.0-management-interface.md)
+- [ ] [v1.7.0 — Production hardening](milestones/v1.7.0-production-hardening.md)
+- [ ] [v2.0.0 — Feature-complete release](milestones/v2.0.0-release.md)
+
+## Delivery gates
+
+1. Read AGENTS.md and relevant docs, inspect the implementation and working
+   tree, synchronize with GitHub and branch from current main. Protect local work.
+2. Confirm baseline tests and the milestone checklist. Implement one milestone
+   with automated tests and a security review, including failure and rollback cases.
+3. Run the required Go, browser, integration and applicable Compose gates.
+   Record failures and rerun after fixes. Update documentation, examples,
+   ADRs, OpenAPI, changelog and acceptance evidence.
+4. Use Conventional Commits, push the focused branch, open a PR and verify
+   Actions. Report changes, links, test results, limitations and deployment steps.
+5. Stop for explicit approval. Merge, release publication and starting the
+   next milestone each require authorization. Never release a failing candidate.
+
+## Historical roadmap
+
+Released work is documented in the [changelog](../CHANGELOG.md). The completed milestones below are retained for reference.
 
 ## v0.3.0: Secure management plane
 

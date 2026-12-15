@@ -1,0 +1,80 @@
+# Validation
+
+Use disposable state, synthetic data and loopback ports. Keep credentials,
+real topology and raw errors out of test output and screenshots.
+
+## Go
+
+From the repository root, format changed Go files with gofmt, then run the
+following in one shell. The module retains its Go 1.26.5 language minimum
+and specifies Go 1.26.12 for patched builds.
+
+```bash
+cd backend
+export GOTOOLCHAIN=go1.26.12
+go version
+test -z "$(gofmt -l .)"
+go mod verify
+go test ./...
+go test -race -count=1 ./...
+go vet ./...
+go build -trimpath -o /tmp/pelican-mc-router ./cmd/server
+go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+"$(go env GOPATH)/bin/govulncheck" ./...
+```
+
+To check source compatibility, rerun the Go tests with
+`GOTOOLCHAIN=go1.26.5`. Use the patched toolchain for deployable artifacts.
+OpenAPI tests load the repository spec and compare Chi methods, paths,
+authorization classes and actual inventory responses.
+
+## Browser
+
+From the repository root, use an isolated test environment. Python and
+Playwright are development tools only. The test build tag starts ephemeral
+loopback Go servers with synthetic discovery, real planning, test authorizers
+and the production HTTP router.
+
+```bash
+python3 -m venv /tmp/pmr-browser
+source /tmp/pmr-browser/bin/activate
+python -m pip install playwright==1.56.0
+python -m playwright install --only-shell chromium
+cd backend
+GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^TestDashboardBrowser$' ./internal/http
+```
+
+Set `DASHBOARD_SCREENSHOTS` to an absolute output directory before the test
+to save the seven previews. For an optional accessibility pass, set
+`DASHBOARD_AXE` to a trusted local axe-core 4.11.1 distribution's
+`axe.min.js`. The test checks WCAG A/AA rules in the captured states.
+Neither variable adds assets to the application.
+
+Check first-frame color scheme, blocked site data, OS changes, tab updates,
+reopened profiles, keyboard behavior, viewer controls, operator CSRF, copying,
+numeric sorting, aliases, filtering, narrow layouts, missing servers and
+unavailable inventory. Automated checks supplement manual keyboard and
+screen-reader review.
+
+## Deployment
+
+Run from the repository root with a disposable container engine and free
+test ports. The scripts create and remove their own test stacks. The
+lifecycle script uses a fake panel and a real mc-router. Docker may require
+sudo for temporary secret ownership. With rootless Podman select
+`podman-compose` on a PATH without the Docker CLI and use
+`BUILDAH_FORMAT=docker` to retain the Dockerfile health check.
+
+```bash
+docker compose --file docker-compose.yml config >/dev/null
+./scripts/compose-smoke-test.sh
+MINECRAFT_BIND_ADDRESS=127.0.0.1 MINECRAFT_PORT=32566 ./scripts/compose-lifecycle-test.sh
+```
+
+For an authenticated restart check use a disposable deployment with a test
+OIDC issuer, mounted secrets and a fake panel. Check denied requests without
+a token and with an unrelated role. Verify a viewer sees the cached server
+and cannot reconcile. Set Dark with a light OS preference, restart the
+container at the same origin, wait for readiness and reload. Verify Dark,
+the recovered inventory and a successful operator reconciliation.
+See [deployment](DEPLOYMENT.md) and the [release matrix](RELEASE-LIFECYCLE.md).

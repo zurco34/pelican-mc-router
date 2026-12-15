@@ -311,3 +311,31 @@ A backend implementation should be responsible only for:
 
 This keeps the architecture open to additional routing engines while
 preserving one shared discovery and reconciliation pipeline.
+
+## Authenticated inventory and dashboard
+
+The service keeps embedded templates, CSS and JavaScript under
+`internal/http`. The shared layout uses `html/template` and a content security
+policy derived from compile-time assets. No asset server or browser API
+request is needed to populate a page.
+
+1. The refresh task populates an unpublished inventory and reconciles
+   before swapping the runtime pair. Failed refreshes leave the published
+   generation intact.
+2. A viewer request takes both services from one generation and copies the
+   inventory rows and their UTC timestamp atomically. A cache miss never
+   falls back to the upstream Pelican API.
+3. `router.Service.PlanFor` uses the same policy source and pure planner as
+   reconciliation. It returns the exclusions and desired routes for exactly
+   those rows. Planning can read current SQLite policies without contacting
+   either proxy.
+4. `internal/dashboard` joins by immutable UUID, retains primary/alias order
+   and sorts the displayed lists independently. HTML and `GET /api/v1/inventory`
+   share this projection. `plan_available=false` exposes no partial routes.
+   The API returns 503 for a missing inventory and 200 for a valid empty one.
+5. The overview also shows the last reconciliation result and up to ten
+   operational events. Readiness and historical changes refer to the tracker,
+   while desired routes refer to the current plan. These can differ.
+
+See [ADR-0009](adr/ADR-0009-private-inventory-dashboard.md) for data exposure
+and [the design system](DESIGN-SYSTEM.md) for appearance and interaction.

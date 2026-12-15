@@ -15,7 +15,7 @@ backend.
 - Optional Infrared configuration generation
 - Deterministic and convergent route reconciliation
 - Docker-first deployment model
-- REST API and a same-origin operations dashboard with persistent light/dark theming
+- REST API and a same-origin operations dashboard with persistent Light, Dark and System modes
 
 ## Supported routing backends
 
@@ -150,6 +150,33 @@ kind/outcome values, and bounded route-change counts; they never contain errors,
 credentials, server identities, hostnames, or URLs. Example alert rules are in
 [`docs/prometheus-alerts.yml`](docs/prometheus-alerts.yml); keep labels
 low-cardinality and free of topology or error text.
+
+## Management interface (v1.2.0 candidate)
+
+Open `/dashboard` through the authenticated management origin. The overview
+shows control-plane readiness, counts, recent activity and the last
+reconciliation. Only an operator can use **Reconcile now**.
+
+- [Minecraft Servers](docs/screenshots/servers-light.png) at
+  `/dashboard/servers` lists the cached Pelican inventory. Search by name,
+  UUID, identifier, host, port or domain, filter by routing state, and sort
+  with the column buttons or mobile selector. Copy hosts and domains on
+  HTTPS or localhost. Choose a name for `/dashboard/servers/{serverUUID}`.
+- [Routes](docs/screenshots/routes-dark.png) at `/dashboard/routes` lists
+  desired mappings, including aliases. A planned route does not verify the
+  proxy configuration or Minecraft availability.
+- [GET /api/v1/inventory](docs/api/openapi.yaml) provides the same viewer
+  data. A missing cache returns 503. A failed plan preserves discovered
+  facts with `plan_available=false`.
+- Choose Light, Dark or System in the header. Site data preserves the
+  v1.1.0 preference across navigation and restarts at the same origin.
+  With storage blocked the selection lasts for the current page.
+
+[![Overview in dark mode with synthetic data](docs/screenshots/overview-dark.png)](docs/DESIGN-SYSTEM.md)
+
+See the [design and screenshots](docs/DESIGN-SYSTEM.md), [test instructions](docs/TESTING.md)
+and [milestone checklist](docs/milestones/v1.2.0-interface-overhaul.md).
+Manual configuration and monitoring remain on the [roadmap](docs/ROADMAP.md).
 
 ## Deployment
 
