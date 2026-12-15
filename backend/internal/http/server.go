@@ -152,7 +152,11 @@ func (s *Server) Router() http.Handler {
 	router.Get("/metrics", s.metrics.ServeHTTP)
 	router.Get("/ready", s.ready)
 	router.Get("/api/v1/status", s.managementViewer(s.status))
-	router.Get("/dashboard", s.managementViewer(s.dashboardPage))
+	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
+	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
+	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/dashboard/routes", s.managementViewer(s.dashboardPage("routes")))
+	router.Get("/api/v1/inventory", s.managementViewer(s.listInventory))
 	router.Post("/api/v1/dashboard/reconcile", s.managementOperator(s.reconcileDashboard))
 	router.Get("/api/v1/servers", s.managementViewer(s.listServers))
 	router.Get("/api/v1/routes", s.managementViewer(s.listRoutes))
@@ -459,6 +463,7 @@ func (s *Server) managementOperator(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) managementAuthorize(next http.HandlerFunc, operator bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if s.managementAuth == nil {
 			writeJSONError(w, http.StatusServiceUnavailable, "management authentication unavailable")
 			return

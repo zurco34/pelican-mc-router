@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
+	"github.com/zurco34/pelican-mc-router/pkg/models"
 )
 
 func TestOpenAPIContractMatchesRegisteredRoutes(t *testing.T) {
@@ -191,6 +193,11 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 		"GET /api/v1/setup":                          "bootstrapBearer",
 		"POST /api/v1/setup":                         "bootstrapBearer",
 		"GET /api/v1/status":                         "oidcBearer",
+		"GET /":                                      "oidcBearer",
+		"GET /dashboard/servers":                     "oidcBearer",
+		"GET /dashboard/servers/{serverUUID}":        "oidcBearer",
+		"GET /dashboard/routes":                      "oidcBearer",
+		"GET /api/v1/inventory":                      "oidcBearer",
 		"GET /dashboard":                             "oidcBearer",
 		"GET /api/v1/servers":                        "oidcBearer",
 		"GET /api/v1/routes":                         "oidcBearer",
@@ -224,5 +231,44 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 		if _, ok := (*operation.Security)[0][want]; !ok {
 			t.Errorf("%s security = %#v, want %s", key, operation.Security, want)
 		}
+	}
+}
+
+func TestOpenAPIInventoryResponse(t *testing.T) {
+	document, err := openapi3.NewLoader().LoadFromFile(filepath.Join("..", "..", "..", "docs", "api", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers := []models.MinecraftServer{
+		{UUID: "a", Name: "Test", BackendIP: "192.0.2.1", BackendPort: 25565},
+		{UUID: "b", Name: "Other", Suspended: true},
+	}
+	for name, manager := range map[string]*runtime.Manager{
+		"available":      cachedManager(t, servers, inventoryPolicies{{ServerUUID: "a", Aliases: []string{"alias.example.test"}}}),
+		"empty":          cachedManager(t, nil, nil),
+		"unavailable":    runtime.New(),
+		"invalid policy": cachedManager(t, servers, inventoryPolicies{{ServerUUID: "a", PrimaryHostname: "bad host"}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := NewServer(manager, &fakeSetupService{}, runtime.NewReconciliationTracker(), http.NotFoundHandler()).WithManagementAuthorization(fakeDashboardAuthorizer{})
+			rec := httptest.NewRecorder()
+			server.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/inventory", nil))
+			expected := http.StatusOK
+			if name == "unavailable" {
+				expected = http.StatusServiceUnavailable
+			}
+			if rec.Code != expected {
+				t.Fatalf("status %d, want %d", rec.Code, expected)
+			}
+			var body any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			response := document.Paths.Find("/api/v1/inventory").Get.Responses.Value(strconv.Itoa(expected))
+			schema := response.Value.Content.Get("application/json").Schema.Value
+			if err := schema.VisitJSON(body); err != nil {
+				t.Fatalf("inventory schema mismatch: %v", err)
+			}
+		})
 	}
 }

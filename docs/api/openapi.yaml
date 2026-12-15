@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pelican MC Router API
-  version: 1.1.0
+  version: 1.2.0
   description: Stable v1 management API. Credentials and raw backend diagnostics are never returned.
 paths:
   /:
@@ -40,7 +40,63 @@ paths:
   /api/v1/status:
     get: {operationId: getStatus, security: [{oidcBearer: []}], responses: {'200': {$ref: '#/components/responses/Status'}, '401': {$ref: '#/components/responses/Error'}, '403': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}}
   /dashboard:
-    get: {operationId: dashboard, security: [{oidcBearer: []}], responses: {'200': {description: Read-only operations dashboard, content: {text/html: {schema: {type: string}}}}, '401': {$ref: '#/components/responses/Error'}, '403': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}}
+    get:
+      operationId: dashboard
+      summary: Cached control-plane overview
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/servers:
+    get:
+      operationId: dashboardServers
+      summary: Viewer inventory including suspended and excluded servers
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/servers/{serverUUID}:
+    parameters: [{$ref: '#/components/parameters/ServerUUID'}]
+    get:
+      operationId: dashboardServerDetails
+      summary: Viewer details for one discovered Pelican UUID
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {description: Server absent from available inventory, content: {text/html: {schema: {type: string}}}}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/routes:
+    get:
+      operationId: dashboardRoutes
+      summary: Desired routes without backend verification
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/inventory:
+    get:
+      operationId: listInventory
+      summary: Cached discovery with current desired routes (viewer)
+      description: |
+        No upstream refresh. A failed plan returns server facts with plan_available false,
+        empty routes and no generated domains. Suspended takes priority over excluded
+        in routing_state. Neither planning nor freshness verifies connectivity.
+      security: [{oidcBearer: []}]
+      responses:
+        '200':
+          description: Cached server facts and desired routes
+          content: {application/json: {schema: {$ref: '#/components/schemas/Inventory'}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /api/v1/servers:
     get: {operationId: listServers, security: [{oidcBearer: []}], responses: {'200': {$ref: '#/components/responses/Servers'}, '401': {$ref: '#/components/responses/Error'}, '403': {$ref: '#/components/responses/Error'}, '500': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}}
   /api/v1/routes:
@@ -82,6 +138,14 @@ components:
     HistoryLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}, description: Maximum events; defaults to 100.}
     ServerUUID: {name: serverUUID, in: path, required: true, schema: {type: string, minLength: 1}}
   responses:
+    Dashboard:
+      description: Private dashboard HTML including empty or unavailable inventory states
+      content: {text/html: {schema: {type: string}}}
+    DashboardUnavailable:
+      description: Status unavailable or management authorization unavailable
+      content:
+        text/html: {schema: {type: string}}
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
     Error: {description: Sanitized error, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Health: {description: OK, content: {text/plain: {schema: {type: string, example: OK}}}}
     Readiness: {description: Readiness state, content: {application/json: {schema: {$ref: '#/components/schemas/Readiness'}}}}
@@ -96,6 +160,9 @@ components:
     ActionHistory: {description: Bounded sensitive actions, content: {application/json: {schema: {$ref: '#/components/schemas/ActionHistory'}}}}
     ManualReconcile: {description: Reconciliation completed, content: {application/json: {schema: {$ref: '#/components/schemas/ManualReconcile'}}}}
   schemas:
+    Inventory: {type: object, required: [available, plan_available, refreshed_at, servers, routes], properties: {available: {type: boolean}, plan_available: {type: boolean}, refreshed_at: {type: string, format: date-time}, servers: {type: array, items: {$ref: '#/components/schemas/InventoryServer'}}, routes: {type: array, items: {$ref: '#/components/schemas/InventoryRoute'}}}}
+    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state], properties: {uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}}}
+    InventoryRoute: {type: object, required: [server_uuid, server_name, hostname, backend_host, backend_port], properties: {server_uuid: {type: string}, server_name: {type: string}, hostname: {type: string}, backend_host: {type: string}, backend_port: {type: integer}}}
     Error: {type: object, required: [error], properties: {error: {type: string}}}
     Readiness: {type: object, required: [ready, reason], properties: {ready: {type: boolean}, reason: {type: string, enum: [ready, setup_incomplete, reconciliation_pending, reconciliation_failed, status_unavailable]}}}
     SetupStatus: {type: object, required: [completed], properties: {completed: {type: boolean}}}

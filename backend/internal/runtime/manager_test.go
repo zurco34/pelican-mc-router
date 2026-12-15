@@ -81,3 +81,23 @@ func TestManagerSupportsConcurrentAccess(t *testing.T) {
 
 	<-done
 }
+
+func TestServicesReadOneGeneration(t *testing.T) {
+	manager := New()
+	// Alternate between a fully configured generation and an empty one.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 1000 {
+			manager.Set(&fakeDiscoveryService{}, &fakeRoutingService{})
+			manager.Set(nil, nil)
+		}
+	}()
+	for range 1000 {
+		discovery, routing := manager.Services()
+		if (discovery == nil) != (routing == nil) {
+			t.Fatal("read services from different runtime generations")
+		}
+	}
+	<-done
+}

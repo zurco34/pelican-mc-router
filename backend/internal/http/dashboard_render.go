@@ -1,0 +1,71 @@
+package api
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"html/template"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+//go:embed templates/*.html static/*.css static/*.js
+var dashboardAssets embed.FS
+
+func asset(name string) string {
+	data, err := dashboardAssets.ReadFile("static/" + name)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+
+// Only compile-time assets enter trusted contexts. Hashes allow these exact
+// bytes in private HTML without permitting arbitrary inline scripts or styles.
+func contentHash(source string) string {
+	sum := sha256.Sum256([]byte(source))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+func dashboardLayout() (*template.Template, string) {
+	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")
+	csp := "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
+		"form-action 'none'; connect-src 'self'; style-src " + contentHash(css) +
+		"; script-src " + contentHash(initJS) + " " + contentHash(js)
+	layout := template.New("dashboard").Funcs(template.FuncMap{
+		"destination": func(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) },
+		"styles":      func() template.CSS { return template.CSS(css) },
+		"themeInit":   func() template.JS { return template.JS(initJS) },
+		"scripts":     func() template.JS { return template.JS(js) },
+		"label":       func(v string) string { return strings.ReplaceAll(v, "_", " ") },
+		"yesNo": func(v *bool) string {
+			if v == nil {
+				return "Unknown"
+			}
+			if *v {
+				return "Yes"
+			}
+			return "No"
+		},
+	})
+	return template.Must(layout.ParseFS(dashboardAssets, "templates/*.html")), csp
+}
+
+var dashboardTemplate, dashboardCSP = dashboardLayout()
+
+func renderDashboard(w http.ResponseWriter, status int, model dashboardPageModel) {
+	var buffer bytes.Buffer
+	if err := dashboardTemplate.ExecuteTemplate(&buffer, "dashboard.html", model); err != nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "dashboard rendering unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", dashboardCSP)
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_, _ = buffer.WriteTo(w)
+}

@@ -39,3 +39,36 @@ func TestInventoryServesOnlyLastSuccessfulSnapshot(t *testing.T) {
 		t.Fatalf("snapshot was mutable: %#v, error = %v", again, err)
 	}
 }
+
+func TestInventorySnapshotKeepsLastSuccessfulTimeAndFacts(t *testing.T) {
+	source := &inventorySource{servers: []models.MinecraftServer{{Name: "First"}}}
+	inventory := NewInventory(source)
+	if _, timestamp, err := inventory.Snapshot(); !errors.Is(err, ErrInventoryUnavailable) || !timestamp.IsZero() {
+		t.Fatal("cold inventory must have no timestamp")
+	}
+	if err := inventory.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rows, at, err := inventory.Snapshot()
+	if err != nil || at.IsZero() || len(rows) != 1 {
+		t.Fatal("missing initial snapshot")
+	}
+	rows[0].Name = "mutated"
+	source.servers[0].Name = "Second"
+	source.err = errors.New("discovery unavailable")
+	if err := inventory.Refresh(t.Context()); err == nil {
+		t.Fatal("failed refresh unexpectedly succeeded")
+	}
+	again, previous, err := inventory.Snapshot()
+	if err != nil || len(again) != 1 || again[0].Name != "First" || !previous.Equal(at) || source.calls != 2 {
+		t.Fatal("failed refresh or reader mutated the last successful snapshot")
+	}
+	source.err, source.servers = nil, nil
+	if err := inventory.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	empty, next, err := inventory.Snapshot()
+	if err != nil || len(empty) != 0 || next.Before(at) {
+		t.Fatal("valid empty snapshot must be distinguishable from unavailable discovery")
+	}
+}

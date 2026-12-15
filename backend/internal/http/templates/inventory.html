@@ -1,0 +1,154 @@
+{{define "inventory"}}
+{{if eq .Page "details"}}
+  <a href="/dashboard/servers" class="back">{{template "icon" "arrow"}} All servers</a>
+{{end}}
+<div class="title-row">
+  <h1>{{if .Selected}}{{or .Selected.Name .Selected.Identifier .Selected.UUID}}{{else}}{{template "page-title" .}}{{end}}</h1>
+  {{if .Selected}}{{template "state" .Selected.RoutingState}}{{end}}
+</div>
+{{template "freshness" .}}
+{{if .Inventory.Available}}
+  {{if eq .Page "servers"}}
+    {{template "servers" .Inventory}}
+  {{else if eq .Page "routes"}}
+    {{if .Inventory.PlanAvailable}}{{template "routes" .Inventory}}{{end}}
+  {{else if .Selected}}
+    {{template "details" .Selected}}
+  {{else}}
+    <section class="card empty">
+      <h2>Server not found</h2>
+      <p>This server is absent from the latest cached inventory.</p>
+      <a href="/dashboard/servers">View all servers</a>
+    </section>
+  {{end}}
+  {{if .Inventory.PlanAvailable}}
+    <p class="hint">{{template "icon" "info"}}<span>Routes show desired configuration. Proxy configuration and Minecraft availability are unverified.</span></p>
+  {{end}}
+{{end}}
+{{end}}
+
+{{define "servers"}}
+<section class="card table-card" aria-label="Minecraft server inventory">
+  {{if .Servers}}
+    <div class="toolbar">
+      <label class="search">
+        <span class="sr">Search servers by name, ID, IP, port or domain</span>{{template "icon" "search"}}
+        <input type="search" id="inventory-search" placeholder="Search servers or domains…">
+      </label>
+      <label class="filter">
+        <span class="sr">Routing state</span>{{template "icon" "filter"}}
+        <select id="inventory-filter">
+          <option value="all">All states</option>
+          <option value="planned">Planned</option>
+          <option value="excluded">Excluded</option>
+          <option value="suspended">Suspended</option>
+          <option value="unknown">Unknown</option>
+        </select>
+        {{template "icon" "down"}}
+      </label>
+      <label class="mobile-sort">
+        <span class="sr">Sort servers</span>
+        <select id="inventory-sort">
+          <option value="0">Name</option><option value="1">Backend</option><option value="2">Port</option><option value="3">Domain</option><option value="4">Routing</option>
+        </select>
+        {{template "icon" "down"}}
+      </label>
+      <button id="reverse-sort" type="button" aria-label="Reverse sort order">{{template "icon" "arrow"}}</button>
+    </div>
+    <table data-inventory aria-label="Discovered Minecraft servers">
+      <thead>
+        <tr>
+          <th scope="col"><button type="button" data-sort="0">Server name {{template "icon" "sort"}}</button></th>
+          <th scope="col"><button type="button" data-sort="1">Backend host {{template "icon" "sort"}}</button></th>
+          <th scope="col"><button type="button" data-sort="2">Port {{template "icon" "sort"}}</button></th>
+          <th scope="col"><button type="button" data-sort="3">Public domain {{template "icon" "sort"}}</button></th>
+          <th scope="col"><button type="button" data-sort="4">Routing {{template "icon" "sort"}}</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Servers}}
+          <tr data-state="{{.RoutingState}}" data-uuid="{{.UUID}}" {{if .IsExcluded}}data-excluded{{end}}>
+            <td data-sort-value="{{.Name}}">
+              <div class="server-name">
+                <span class="tile">{{template "icon" "box"}}</span>
+                <div>
+                  <a href="/dashboard/servers/{{.UUID}}">{{or .Name .Identifier .UUID}}</a>
+                  <code class="identifier">{{or .Identifier "—"}}</code>
+                </div>
+              </div>
+            </td>
+            <td data-label="Backend" data-sort-value="{{.BackendIP}}">{{template "copy" .BackendIP}}</td>
+            <td data-label="Port" data-sort-value="{{.BackendPort}}"><code>{{.BackendPort}}</code></td>
+            <td data-label="Domain" data-sort-value="{{.Domain}}">
+              <div>
+                {{if .Domain}}{{template "copy" .Domain}}{{else}}—{{end}}
+                {{range .Aliases}}<div class="alias"><span class="sr">Alias </span>{{template "copy" .}}</div>{{end}}
+              </div>
+            </td>
+            <td data-label="Routing" data-sort-value="{{.RoutingState}}">
+              <div>{{template "state" .RoutingState}}
+                {{if and .Suspended .IsExcluded}}{{template "state" "excluded"}}{{end}}
+              </div>
+            </td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table>
+    <div id="no-results" class="empty" hidden>
+      <h2>No matching servers</h2>
+      <p>Try a different search or routing state.</p>
+      <button type="button" id="clear-filters">Clear filters</button>
+    </div>
+    <p id="visible-count" role="status">{{len .Servers}} servers</p>
+  {{else}}
+    <div class="empty"><h2>No Minecraft servers discovered</h2><p>Check the Minecraft eggs and primary allocations in Pelican.</p></div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "routes"}}
+<section class="card table-card">
+  <div class="card-heading"><h2>Desired routes <span class="count">{{len .Routes}}</span></h2></div>
+  {{if .Routes}}
+    <table aria-label="Desired routes">
+      <thead><tr><th scope="col">Domain</th><th scope="col">Server</th><th scope="col">Destination</th></tr></thead>
+      <tbody>
+        {{range .Routes}}
+          <tr>
+            <td>{{template "copy" .Hostname}}</td>
+            <td data-label="Server"><a href="/dashboard/servers/{{.ServerUUID}}">{{or .ServerName .ServerUUID}}</a></td>
+            <td data-label="Destination">{{template "copy" (destination .BackendHost .BackendPort)}}</td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table>
+  {{else}}<p class="empty">No routes are desired for the current inventory and policies.</p>{{end}}
+</section>
+{{end}}
+
+{{define "details"}}
+<div class="panels">
+  <section class="card">
+    <div class="card-heading"><h2>{{template "icon" "servers"}}Pelican server</h2></div>
+    <dl>
+      <dt>Server name</dt><dd>{{or .Name "—"}}</dd>
+      <dt>UUID</dt><dd>{{template "copy" .UUID}}</dd>
+      <dt>Identifier</dt><dd>{{if .Identifier}}{{template "copy" .Identifier}}{{else}}—{{end}}</dd>
+      <dt>Node ID</dt><dd>{{.NodeID}}</dd>
+      <dt>Egg ID</dt><dd>{{.EggID}}</dd>
+      <dt>Allocation ID</dt><dd>{{.AllocationID}}</dd>
+      <dt>Suspended</dt><dd>{{if .Suspended}}Yes{{else}}No{{end}}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="card-heading"><h2>{{template "icon" "routes"}}Routing configuration</h2></div>
+    <dl>
+      <dt>Backend host</dt><dd>{{template "copy" .BackendIP}}</dd>
+      <dt>Backend port</dt><dd>{{template "copy" .BackendPort}}</dd>
+      <dt>Primary domain</dt><dd>{{if .Domain}}{{template "copy" .Domain}}{{else}}—{{end}}</dd>
+      <dt>Aliases</dt><dd>{{range .Aliases}}<div>{{template "copy" .}}</div>{{else}}{{if .Domain}}None{{else}}—{{end}}{{end}}</dd>
+      <dt>Excluded by policy</dt><dd>{{yesNo .Excluded}}</dd>
+    </dl>
+  </section>
+</div>
+{{end}}

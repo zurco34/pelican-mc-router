@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{template "page-title" .}} · Pelican MC Router</title>
+  <script>{{themeInit}}</script>
+  <style>{{styles}}</style>
+</head>
+<body>
+  {{template "icons"}}
+  <a href="#main" class="skip">Skip to content</a>
+  <header>
+    <a href="/dashboard" class="brand" aria-label="Pelican MC Router">
+      <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+        <path fill="#36cb8d" d="M18 1 34 10 18 19 2 10Z"/>
+        <path fill="#0b905f" d="M2 12 17 20.5V35L2 26.5Z"/>
+        <path fill="#16b57a" d="M34 12 19 20.5V35L34 26.5Z"/>
+        <path fill="#096546" d="M10 10 18 5.5 26 10 18 14.5Z"/>
+      </svg>
+      <span>Pelican MC Router</span>
+    </a>
+    <button id="nav-toggle" type="button" aria-controls="navigation" aria-expanded="true" aria-label="Toggle navigation" title="Toggle navigation">{{template "icon" "panel"}}</button>
+    <span class="crumb">{{template "page-title" .}}</span>
+    {{if not .StatusUnavailable}}
+      <span class="readiness status {{if .Ready}}ok{{else}}bad{{end}}" title="Application readiness">
+        {{if .Ready}}Ready{{else}}Not ready{{end}}
+      </span>
+    {{end}}
+    <label class="appearance">
+      <span class="sr">Appearance</span>
+      {{template "icon" "sun"}}{{template "icon" "moon"}}{{template "icon" "monitor"}}
+      <select id="theme-toggle">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      {{template "icon" "down"}}
+    </label>
+  </header>
+  <div class="shell">
+    <aside id="navigation">
+      <nav aria-label="Management">
+        <p class="caption">Workspace</p>
+        <a href="/dashboard" title="Overview" aria-label="Overview" {{if eq .Page "overview"}}aria-current="page"{{end}}>
+          {{template "icon" "grid"}}<span>Overview</span>
+        </a>
+        <a href="/dashboard/servers" title="Minecraft Servers" aria-label="Minecraft Servers" {{if or (eq .Page "servers") (eq .Page "details")}}aria-current="page"{{end}}>
+          {{template "icon" "servers"}}<span>Minecraft Servers</span>
+        </a>
+        <a href="/dashboard/routes" title="Routes" aria-label="Routes" {{if eq .Page "routes"}}aria-current="page"{{end}}>
+          {{template "icon" "routes"}}<span>Routes</span>
+        </a>
+      </nav>
+      {{if not .StatusUnavailable}}
+        <div class="build">
+          <p>{{template "icon" "box"}} {{.Build.Version}}</p>
+          <span>Revision <code>{{.Build.Revision}}</code></span>
+        </div>
+      {{end}}
+    </aside>
+    <main id="main" tabindex="-1">
+      {{if .StatusUnavailable}}
+        <section class="card empty"><h1>Service error: dashboard status unavailable</h1><p>Try reloading this page in a moment.</p></section>
+      {{else if eq .Page "overview"}}
+        {{template "overview" .}}
+      {{else}}
+        {{template "inventory" .}}
+      {{end}}
+    </main>
+  </div>
+  <div id="copy-feedback" role="status"></div>
+  <script>{{scripts}}</script>
+</body>
+</html>
+
+{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
+
+{{define "time"}}{{if .}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Never{{end}}{{end}}
+
+{{define "copy"}}
+  <span class="copy-value"><code>{{.}}</code>
+    <button type="button" class="copy" data-copy="{{.}}" title="Copy {{.}}" aria-label="Copy {{.}}">{{template "icon" "copy"}}</button>
+  </span>
+{{end}}
+
+{{define "state"}}<span class="badge {{.}}">{{.}}</span>{{end}}
+
+{{define "freshness"}}
+  {{if .Inventory.Available}}
+    <p class="freshness">{{template "icon" "clock"}}<span>Discovered {{template "time" .Inventory.RefreshedAt}}</span></p>
+    {{if not .Ready}}<p class="notice">The application is not ready. Cached inventory may be stale. Last successful reconciliation: {{template "time" .Reconciliation.LastSuccessAt}}.</p>{{end}}
+    {{if not .Inventory.PlanAvailable}}<p class="notice">Route plan unavailable. Check route policies and hostname conflicts. Cached server facts are still available.</p>{{end}}
+  {{else}}
+    <p class="notice">Inventory unavailable. Complete setup and wait for a successful reconciliation, then reload.</p>
+  {{end}}
+{{end}}

@@ -1,0 +1,94 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/zurco34/pelican-mc-router/internal/dashboard"
+	"github.com/zurco34/pelican-mc-router/internal/router"
+	"github.com/zurco34/pelican-mc-router/pkg/models"
+)
+
+// Require a cache and a snapshot-aware planner. Never fall back to calling
+// discovery or planning against a newer generation during a page load.
+type inventoryCache interface {
+	Snapshot() ([]models.MinecraftServer, time.Time, error)
+}
+type inventoryPlanner interface {
+	PlanFor(context.Context, []models.MinecraftServer) (router.DesiredPlan, error)
+}
+
+func (s *Server) inventoryView(ctx context.Context) dashboard.InventoryView {
+	discovery, routing := s.runtime.Services()
+	cache, ok := discovery.(inventoryCache)
+	if !ok {
+		return dashboard.InventoryView{}
+	}
+	servers, at, err := cache.Snapshot()
+	if err != nil {
+		return dashboard.InventoryView{}
+	}
+	planner, ok := routing.(inventoryPlanner)
+	if !ok {
+		return dashboard.BuildInventory(servers, at, router.DesiredPlan{}, false)
+	}
+	plan, err := planner.PlanFor(ctx, servers)
+	return dashboard.BuildInventory(servers, at, plan, err == nil)
+}
+
+func (s *Server) listInventory(w http.ResponseWriter, r *http.Request) {
+	view := s.inventoryView(r.Context())
+	if !view.Available {
+		writeJSONError(w, http.StatusServiceUnavailable, "inventory unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *Server) dashboardPage(page string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.dashboard == nil {
+			http.NotFound(w, r)
+			return
+		}
+		ctx := r.Context()
+		if s.dashboardAuth != nil {
+			if err := s.dashboardAuth.Authorize(ctx, r); err != nil {
+				dashboardAuthorizationError(w, err)
+				return
+			}
+		}
+		snapshot, err := s.dashboard.Snapshot(ctx)
+		if err != nil {
+			renderDashboard(w, http.StatusServiceUnavailable, dashboardPageModel{Page: page, StatusUnavailable: true})
+			return
+		}
+		model := dashboardPageModel{Snapshot: snapshot, Page: page, Inventory: s.inventoryView(ctx)}
+		status := http.StatusOK
+		switch page {
+		case "overview":
+			model.ManualReconciliationEnabled = s.dashboardRefresh != nil && s.dashboardAuth != nil &&
+				s.dashboardAuth.AuthorizeOperator(ctx, r) == nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil
+			if s.operationalHistory != nil {
+				model.Events, err = s.operationalHistory.List(ctx, 10)
+				model.HistoryUnavailable = err != nil
+			}
+		case "details":
+			if model.Inventory.Available {
+				id := chi.URLParam(r, "serverUUID")
+				for i := range model.Inventory.Servers {
+					if model.Inventory.Servers[i].UUID == id {
+						model.Selected = &model.Inventory.Servers[i]
+						break
+					}
+				}
+				if model.Selected == nil {
+					status = http.StatusNotFound
+				}
+			}
+		}
+		renderDashboard(w, status, model)
+	}
+}
