@@ -49,6 +49,7 @@ with sync_playwright() as driver:
     page.locator("#apply-server-change").click()
     page.wait_for_url("**/dashboard/servers/manual-*")
     expect(page.locator("h1")).to_have_text("Manual world")
+    expect(page.get_by_role("heading", name="Server", exact=True)).to_be_visible()
     expect(page.locator("main")).to_contain_text("another.example.test")
     page.reload()
     page.locator("#open-server-editor").click()

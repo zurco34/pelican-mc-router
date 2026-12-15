@@ -10,7 +10,7 @@
 <div class="stats">
   <a class="card metric" href="/dashboard/servers">
     <span class="tile">{{template "icon" "servers"}}</span>
-    Discovered servers
+    Managed servers
     <strong>{{if .Inventory.Available}}{{len .Inventory.Servers}}{{else}}—{{end}}</strong>
     <span class="action">View servers {{template "icon" "arrow"}}</span>
   </a>

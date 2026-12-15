@@ -133,7 +133,7 @@
 {{define "details"}}
 <div class="panels">
   <section class="card">
-    <div class="card-heading"><h2>{{template "icon" "servers"}}Pelican server</h2></div>
+    <div class="card-heading"><h2>{{template "icon" "servers"}}{{if eq .Mode "manual"}}Server{{else}}Pelican server{{end}}</h2></div>
     <dl>
       <dt>Server name</dt><dd>{{or .Name "—"}}</dd>
       <dt>UUID</dt><dd>{{template "copy" .UUID}}</dd>
