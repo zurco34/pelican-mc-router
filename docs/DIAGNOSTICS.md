@@ -8,8 +8,7 @@ network checks or Pelican requests. Reload to see scheduled updates.
 ## Configure probes
 
 Monitoring starts with the application and waits the configured interval after
-each scan. Network authorization is deployment-managed and takes effect after
-a restart. No new database migration is required.
+each scan. Network authorization remains deployment-managed and requires restart. In v1.6.0, Settings persists operational intervals, timeouts, workers and DNS expectations without restart; migration 0011 is described in [web administration](MANAGEMENT.md).
 
 Set narrow networks that contain the backend allocations you want to probe:
 

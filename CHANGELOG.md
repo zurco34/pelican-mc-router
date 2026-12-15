@@ -1,6 +1,14 @@
 # Changelog
 
-## v1.5.0 — Monitoring and diagnostics (unreleased candidate)
+## v1.6.0 — Complete management interface (unreleased candidate)
+
+- Add Settings, Activity, About and mounted-token browser setup with activation lockout.
+- Add revisioned full-configuration previews, confirmed transactional application and secret-free import/export.
+- Persist operational discovery and monitoring options with live scheduling updates and bounded history.
+- Add policy-pinned Pelican tests and read-only backend connection tests; keep network authority, OIDC, secrets and backend selection deployment-managed.
+- Add migration 0011. Back up before upgrade; rollback uses the prior database and image together.
+
+## v1.5.0 — approved and merged
 
 - Add scheduled bounded TCP and Minecraft Java status checks with player counts,
   advertised version, status latency and independent online/offline/unknown states.

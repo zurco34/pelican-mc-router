@@ -6,7 +6,8 @@ See the [product vision](PRODUCT-VISION.md) and the acceptance checklist for eac
 The v1.1.0 release is the starting point. The v1.2.0 milestone is approved and merged through [PR #124](https://github.com/zurco34/pelican-mc-router/pull/124).
 The v1.3.0 milestone is approved and merged through [PR #125](https://github.com/zurco34/pelican-mc-router/pull/125).
 The v1.4.0 milestone is approved and merged through [PR #126](https://github.com/zurco34/pelican-mc-router/pull/126).
-The v1.5.0 candidate is ready for review.
+The v1.5.0 milestone is approved and merged through [PR #127](https://github.com/zurco34/pelican-mc-router/pull/127).
+The v1.6.0 candidate is ready for review.
 A checkmark indicates completed implementation and validation. See the
 changelog for published releases. Later milestones remain gated.
 
@@ -14,7 +15,7 @@ changelog for published releases. Later milestones remain gated.
 - [x] [v1.3.0 — Manual server management](milestones/v1.3.0-manual-management.md)
 - [x] [v1.4.0 — Intelligent discovery](milestones/v1.4.0-intelligent-discovery.md)
 - [x] [v1.5.0 — Monitoring and diagnostics](milestones/v1.5.0-diagnostics.md)
-- [ ] [v1.6.0 — Complete management interface](milestones/v1.6.0-management-interface.md)
+- [x] [v1.6.0 — Complete management interface](milestones/v1.6.0-management-interface.md)
 - [ ] [v1.7.0 — Production hardening](milestones/v1.7.0-production-hardening.md)
 - [ ] [v2.0.0 — Feature-complete release](milestones/v2.0.0-release.md)
 

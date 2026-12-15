@@ -380,3 +380,7 @@ separate destination policy and backend read interfaces. Reconciliation and
 monitoring run as independent lifecycle workers and stop together. Probe results
 never become inputs to routing or readiness. See [ADR-0012](adr/ADR-0012-control-plane-monitoring.md)
 and [diagnostics operations](DIAGNOSTICS.md) for evidence and resource boundaries.
+
+## Transactional web management
+
+The management document and option store live in `internal/management`; runtime coordinates a full candidate under the existing refresh lock. Package-owned transaction helpers commit settings, policies, discovery and operational options together. Live timers consume persisted options. [ADR-0013](adr/ADR-0013-transactional-web-management.md) defines preview, bootstrap, endpoint policy and recovery semantics.

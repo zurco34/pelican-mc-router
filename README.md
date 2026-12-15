@@ -240,3 +240,5 @@ The v1.5.0 monitoring candidate adds [Diagnostics](docs/DIAGNOSTICS.md), with
 separate Java status, TCP, DNS/SRV and backend configuration evidence.
 Explicit deployment allowlists authorize probes. Offline servers retain routes.
 See the [milestone checklist](docs/milestones/v1.5.0-diagnostics.md) and [roadmap](docs/ROADMAP.md).
+
+The v1.6.0 candidate completes [web administration](docs/MANAGEMENT.md), including secure browser setup, Settings, Activity, About, transactional previews and secret-free configuration import/export. Review the [checklist](docs/milestones/v1.6.0-management-interface.md) before evaluation.
