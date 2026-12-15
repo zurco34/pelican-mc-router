@@ -75,7 +75,7 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("create metrics registry: %w", err)
 	}
 
-	routeController, err := newRouteController(*cfg)
+	routeController, err := newRouteController(*cfg, db)
 	if err != nil {
 		return fmt.Errorf(
 			"create route controller: %w",
@@ -105,6 +105,11 @@ func Run(ctx context.Context) error {
 	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read))
 	refresher.WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(historyStore))
 	refresher.WithPolicySource(routePolicyStore)
+	destinations, err := router.NewDestinationPolicy(cfg.Router.ManualCIDRs, cfg.Router.ManualDNSSuffixes)
+	if err != nil {
+		return fmt.Errorf("configure manual destination policy: %w", err)
+	}
+	managedServers := runtime.NewManagedServers(refresher, routePolicyStore, destinations)
 
 	setupService := setup.NewService(
 		settingsStore,
@@ -132,7 +137,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithRoutePolicies(routePolicyStore).WithDashboard(dashboard.NewService(
+	).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),

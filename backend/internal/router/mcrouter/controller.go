@@ -44,6 +44,7 @@ type Controller struct {
 	mu            sync.Mutex
 	client        routeClient
 	managedDomain string
+	ownership     *Ownership
 }
 
 type Option func(*Controller)
@@ -223,10 +224,17 @@ func (c *Controller) ReconcileWithResult(
 
 	currentRoutes, err := c.client.ListRoutes(ctx)
 	if err != nil {
+		if c.ownership != nil {
+			return result, backendWriteError(ctx, "mcrouter: list routes failed")
+		}
 		return result, fmt.Errorf(
 			"mcrouter: list current routes: %w",
 			err,
 		)
+	}
+
+	if c.ownership != nil {
+		return c.reconcileOwned(ctx, desiredBackends, desiredHostnames, currentRoutes, result)
 	}
 
 	for _, hostname := range desiredHostnames {

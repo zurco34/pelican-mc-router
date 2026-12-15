@@ -5,6 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"sort"
+
+	"go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,63 +82,47 @@ func (c *Controller) ReconcileChanges(
 	}
 
 	desiredFiles := make(map[string]struct{}, len(routes))
-	configurations := make(
-		[]renderedProxyConfiguration,
-		0,
-		len(routes),
-	)
-
+	groups := make(map[string][]router.Route)
+	domains := make(map[string]struct{}, len(routes))
 	for _, route := range routes {
 		if err := ctx.Err(); err != nil {
-			return false, fmt.Errorf(
-				"infrared: reconcile routes: %w",
-				err,
-			)
+			return false, err
 		}
-
 		filename, err := proxyFilename(route.ServerID)
 		if err != nil {
-			return false, fmt.Errorf(
-				"infrared: build filename for server %q: %w",
-				route.ServerID,
-				err,
-			)
+			return false, fmt.Errorf("infrared: build proxy filename: %w", err)
 		}
-
-		if _, exists := desiredFiles[filename]; exists {
-			return false, fmt.Errorf(
-				"infrared: duplicate route for server %q: %w",
-				strings.TrimSpace(route.ServerID),
-				errDuplicateServerID,
-			)
+		name := normalizeDomain(route.Hostname)
+		if _, exists := domains[name]; exists {
+			return false, router.ErrInvalidRoutePlan
 		}
-
+		domains[name] = struct{}{}
+		groups[filename] = append(groups[filename], route)
 		desiredFiles[filename] = struct{}{}
-
-		data, err := Render(route)
-		if err != nil {
-			return false, fmt.Errorf(
-				"infrared: render route for server %q: %w",
-				route.ServerID,
-				err,
-			)
-		}
-
-		configurations = append(
-			configurations,
-			renderedProxyConfiguration{
-				filename: filename,
-				data:     data,
-			},
-		)
 	}
-
+	names := make([]string, 0, len(groups))
+	for name := range groups {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	configurations := make([]renderedProxyConfiguration, 0, len(groups))
+	for _, name := range names {
+		data, err := renderRoutes(groups[name])
+		if err != nil {
+			return false, fmt.Errorf("infrared: render proxy: %w", err)
+		}
+		configurations = append(configurations, renderedProxyConfiguration{filename: name, data: data})
+	}
 	if err := os.MkdirAll(c.directory, 0o755); err != nil {
 		return false, fmt.Errorf(
 			"infrared: create proxy directory %q: %w",
 			c.directory,
 			err,
 		)
+	}
+
+	if err := inspectProxyDirectory(ctx, c.directory, desiredFiles, domains); err != nil {
+		return false, err
 	}
 
 	changed := false
@@ -230,7 +218,7 @@ func proxyConfigurationNeedsUpdate(
 	}
 
 	if !info.Mode().IsRegular() {
-		return true, nil
+		return false, router.ErrUnownedRoute
 	}
 
 	existing, err := os.ReadFile(path)
@@ -276,8 +264,7 @@ func removeStaleProxyConfigurations(
 
 		name := entry.Name()
 
-		if !strings.HasPrefix(name, managedProxyPrefix) ||
-			filepath.Ext(name) != ".yml" {
+		if !managedProxyFile(name) || !entry.Type().IsRegular() {
 			continue
 		}
 
@@ -345,4 +332,119 @@ func writeFileAtomic(
 	}
 
 	return nil
+}
+
+func managedProxyFile(name string) bool {
+	return strings.HasPrefix(name, managedProxyPrefix) && filepath.Ext(name) == ".yml"
+}
+
+func normalizeDomain(value string) string {
+	return strings.Trim(strings.ToLower(strings.TrimSpace(value)), ".")
+}
+
+func inspectProxyDirectory(ctx context.Context, directory string, desired map[string]struct{}, domains map[string]struct{}) error {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return fmt.Errorf("infrared: inspect proxy directory: %w", err)
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		name := entry.Name()
+		if managedProxyFile(name) && entry.Type().IsRegular() {
+			continue
+		}
+		if _, exists := desired[name]; exists {
+			return router.ErrUnownedRoute
+		}
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".yml", ".yaml", ".json":
+		default:
+			continue
+		}
+		if entry.IsDir() {
+			continue
+		}
+		if !entry.Type().IsRegular() {
+			return router.ErrUnownedRoute
+		}
+		if len(domains) == 0 {
+			continue
+		}
+		if err := inspectForeignProxy(filepath.Join(directory, name), domains); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func inspectForeignProxy(path string, domains map[string]struct{}) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return errors.New("infrared: foreign proxy configuration unreadable")
+	}
+	defer file.Close()
+	const maxProxySize = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(file, maxProxySize+1))
+	if err != nil || len(data) > maxProxySize {
+		return errors.New("infrared: foreign proxy configuration unreadable")
+	}
+	var proxy proxyConfig
+	if err := yaml.Unmarshal(data, &proxy); err != nil {
+		return errors.New("infrared: foreign proxy configuration invalid")
+	}
+	for _, domain := range proxy.Domains {
+		pattern := normalizeDomain(domain)
+		for host := range domains {
+			if host == pattern || wildcardMatches(pattern, host) {
+				return router.ErrUnownedRoute
+			}
+		}
+	}
+	return nil
+}
+
+// Infrared '*' matches any sequence, including across label boundaries.
+func wildcardMatches(pattern, value string) bool {
+	if !strings.Contains(pattern, "*") {
+		return false
+	}
+	parts := strings.Split(pattern, "*")
+	if !strings.HasPrefix(value, parts[0]) {
+		return false
+	}
+	value = strings.TrimPrefix(value, parts[0])
+	end := parts[len(parts)-1]
+	if !strings.HasSuffix(value, end) {
+		return false
+	}
+	value = strings.TrimSuffix(value, end)
+	for _, part := range parts[1 : len(parts)-1] {
+		_, after, ok := strings.Cut(value, part)
+		if !ok {
+			return false
+		}
+		value = after
+	}
+	return true
+}
+
+func (c *Controller) ValidateTransition(ctx context.Context, _ []router.Route, after []router.Route) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	names := make(map[string]struct{}, len(after))
+	domains := make(map[string]struct{}, len(after))
+	for _, route := range after {
+		name, err := proxyFilename(route.ServerID)
+		if err != nil {
+			return err
+		}
+		names[name] = struct{}{}
+		domains[normalizeDomain(route.Hostname)] = struct{}{}
+	}
+	if _, err := os.Stat(c.directory); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return inspectProxyDirectory(ctx, c.directory, names, domains)
 }

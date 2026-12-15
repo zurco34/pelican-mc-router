@@ -73,6 +73,8 @@ type setupRequest struct {
 }
 
 type Server struct {
+	managedServers       serverManager
+	policySerializer     policySerializer
 	runtime              *runtime.Manager
 	setup                SetupService
 	reconciliationStatus ReconciliationStatusProvider
@@ -156,6 +158,11 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
 	router.Get("/dashboard/routes", s.managementViewer(s.dashboardPage("routes")))
+	router.Get("/api/v1/server-configurations", s.managementViewer(s.listServerConfigurations))
+	router.Post("/api/v1/server-configurations", s.managementOperator(s.changeServer(false)))
+	router.Put("/api/v1/server-configurations/{serverUUID}", s.managementOperator(s.changeServer(false)))
+	router.Post("/api/v1/server-configurations/preview", s.managementOperator(s.changeServer(true)))
+	router.Post("/api/v1/server-configurations/{serverUUID}/preview", s.managementOperator(s.changeServer(true)))
 	router.Get("/api/v1/inventory", s.managementViewer(s.listInventory))
 	router.Post("/api/v1/dashboard/reconcile", s.managementOperator(s.reconcileDashboard))
 	router.Get("/api/v1/servers", s.managementViewer(s.listServers))
@@ -292,7 +299,12 @@ func (s *Server) createRoutePolicy(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid route policy")
 		return
 	}
-	policy, err := s.routePolicies.Create(r.Context(), routepolicy.Policy{ServerUUID: *request.ServerUUID, PrimaryHostname: *request.PrimaryHostname, Aliases: *request.Aliases, Excluded: *request.Excluded})
+	var policy routepolicy.Policy
+	err := s.changeLegacyPolicy(r.Context(), func() error {
+		var err error
+		policy, err = s.routePolicies.Create(r.Context(), routepolicy.Policy{ServerUUID: *request.ServerUUID, PrimaryHostname: *request.PrimaryHostname, Aliases: *request.Aliases, Excluded: *request.Excluded})
+		return err
+	})
 	if errors.Is(err, routepolicy.ErrInvalid) {
 		s.recordAction(r.Context(), actionhistory.ActionRoutePolicy, actionhistory.OutcomeFailure)
 		writeJSONError(w, http.StatusBadRequest, "invalid route policy")
@@ -323,7 +335,12 @@ func (s *Server) updateRoutePolicy(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid route policy")
 		return
 	}
-	policy, err := s.routePolicies.Update(r.Context(), routepolicy.Policy{ServerUUID: chi.URLParam(r, "serverUUID"), PrimaryHostname: *request.PrimaryHostname, Aliases: *request.Aliases, Excluded: *request.Excluded}, *request.Revision)
+	var policy routepolicy.Policy
+	err := s.changeLegacyPolicy(r.Context(), func() error {
+		var err error
+		policy, err = s.routePolicies.Update(r.Context(), routepolicy.Policy{ServerUUID: chi.URLParam(r, "serverUUID"), PrimaryHostname: *request.PrimaryHostname, Aliases: *request.Aliases, Excluded: *request.Excluded}, *request.Revision)
+		return err
+	})
 	if err != nil {
 		s.recordAction(r.Context(), actionhistory.ActionRoutePolicy, outcomeForError(err))
 	} else {
@@ -344,7 +361,9 @@ func (s *Server) deleteRoutePolicy(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid route policy revision")
 		return
 	}
-	err = s.routePolicies.Delete(r.Context(), chi.URLParam(r, "serverUUID"), revision)
+	err = s.changeLegacyPolicy(r.Context(), func() error {
+		return s.routePolicies.Delete(r.Context(), chi.URLParam(r, "serverUUID"), revision)
+	})
 	if errors.Is(err, routepolicy.ErrNotFound) {
 		s.recordAction(r.Context(), actionhistory.ActionRoutePolicy, actionhistory.OutcomeFailure)
 		writeJSONError(w, http.StatusNotFound, "route policy not found")

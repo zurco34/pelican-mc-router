@@ -171,3 +171,25 @@ func newTestStore(t *testing.T) *Store {
 	t.Cleanup(func() { _ = db.Close() })
 	return NewStore(db)
 }
+
+func TestServerConfigurationSurvivesLegacyWritesAndDeleteRecreate(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	created, err := store.Create(ctx, Policy{ServerUUID: "manual-id", Configuration: &ServerConfiguration{Manual: true, Name: "Saved", BackendHost: "192.0.2.8", BackendPort: 25565}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(ctx, Policy{ServerUUID: "manual-id"}, created.Revision); !errors.Is(err, ErrConflict) {
+		t.Fatal("legacy update could remove overrides")
+	}
+	if err := store.Delete(ctx, created.ServerUUID, created.Revision); !errors.Is(err, ErrConflict) {
+		t.Fatal("legacy delete could remove registration")
+	}
+	if err := store.DeleteServer(ctx, created.ServerUUID, created.Revision); err != nil {
+		t.Fatal(err)
+	}
+	recreated, err := store.Create(ctx, created)
+	if err != nil || recreated.Revision <= created.Revision {
+		t.Fatal("recreated policy reused stale revision")
+	}
+}

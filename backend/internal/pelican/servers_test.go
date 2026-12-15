@@ -136,3 +136,22 @@ func writeServerListResponse(
 		t.Errorf("encode response: %v", err)
 	}
 }
+
+func TestServerAllocationIncludeIsRequested(t *testing.T) {
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("include") != "allocations" || r.URL.Query().Get("page") != "1" {
+			t.Error("missing server allocation relationship query")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"attributes":{"uuid":"server-uuid","allocation":1},"relationships":{"allocations":{"data":[{"attributes":{"id":2,"ip":"192.0.2.7","port":25566}}]}}}]}`))
+	}))
+	defer panel.Close()
+	client, err := NewClient(Config{BaseURL: panel.URL, APIKey: "fixture-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers, err := client.ListServersWithAllocations(t.Context())
+	if err != nil || len(servers) != 1 || len(servers[0].Relationships.Allocations.Data) != 1 || servers[0].Relationships.Allocations.Data[0].Attributes.ID != 2 {
+		t.Fatal("allocation relationship lost")
+	}
+}

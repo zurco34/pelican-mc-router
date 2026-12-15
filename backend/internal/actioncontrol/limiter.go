@@ -12,12 +12,15 @@ const (
 	ActionSetup Action = iota
 	ActionSettings
 	ActionReconcile
+	ActionServerChange
+	ActionServerPreview
+	actionCount
 )
 
 type Limiter struct {
 	mu       sync.Mutex
 	interval time.Duration
-	next     [3]time.Time
+	next     [actionCount]time.Time
 }
 
 func New(interval time.Duration) *Limiter {
@@ -25,7 +28,7 @@ func New(interval time.Duration) *Limiter {
 }
 
 func (l *Limiter) Allow(action Action, now time.Time) bool {
-	if l == nil || l.interval <= 0 || action > ActionReconcile {
+	if l == nil || l.interval <= 0 || action >= actionCount {
 		return true
 	}
 	l.mu.Lock()

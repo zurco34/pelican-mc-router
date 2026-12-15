@@ -74,6 +74,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("discovery.wildcard_backend_host", "")
 
 	v.SetDefault("router.backend", "mc-router")
+	v.SetDefault("router.manual_cidrs", "")
+	v.SetDefault("router.manual_dns_suffixes", "")
 
 	v.SetDefault("mcrouter.api_url", "http://mc-router:8080")
 

@@ -19,6 +19,7 @@ type InventoryView struct {
 }
 
 type ServerView struct {
+	Mode         string   `json:"configuration_mode"`
 	UUID         string   `json:"uuid"`
 	Identifier   string   `json:"identifier"`
 	Name         string   `json:"name"`
@@ -62,10 +63,14 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 	}
 	for _, server := range servers {
 		row := ServerView{
+			Mode: server.ConfigurationMode,
 			UUID: server.UUID, Identifier: server.Identifier, Name: server.Name,
 			NodeID: server.NodeID, EggID: server.EggID, AllocationID: server.AllocationID,
 			BackendIP: server.BackendIP, BackendPort: server.BackendPort,
 			Suspended: server.Suspended, Aliases: []string{}, RoutingState: "unknown",
+		}
+		if row.Mode == "" {
+			row.Mode = "automatic"
 		}
 		excluded := plan.Excluded[server.UUID]
 		if plan.Excluded != nil {
