@@ -133,6 +133,14 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		r.record(ctx)
 		return nil
 	}
+	// A partial first scan needs the same last-known-good facts as a later
+	// scan. Seed without backend writes so confirmed fresh facts still decide
+	// the first synchronization, including suspension and deletion.
+	if inventory, ok := discoveryService.(*Inventory); ok && r.manager.Discovery() == nil {
+		if saved, err := r.loadSavedInventory(ctx); err == nil {
+			inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
+		}
+	}
 	source, desired, err := r.prepareRoutes(ctx, discoveryService, routingService)
 	if inventory, ok := discoveryService.(*Inventory); ok && inventory.Report().State != "" {
 		r.setReport(inventory.Report())

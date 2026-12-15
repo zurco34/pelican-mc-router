@@ -95,6 +95,9 @@ configuration change can invalidate the prior snapshot. Review configuration
 and restore Pelican connectivity rather than applying a snapshot from another
 deployment. Complete scans retain their actual observation timestamps.
 Restoration never refreshes the server's last-observed time.
+The first scan also seeds compatible saved facts before reconciliation, so
+a partial node failure during startup retains that node's prior destinations
+while fresh evidence can still confirm suspension or deletion.
 
 The backend still must be reachable to recreate lost proxy configuration.
 Connectivity monitoring is scheduled for v1.5.0. Discovery reports describe

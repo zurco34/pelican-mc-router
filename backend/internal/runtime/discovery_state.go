@@ -175,6 +175,30 @@ func (r *RefreshTask) saveInventory(ctx context.Context, inventory *Inventory, r
 	})
 }
 
+// loadSavedInventory validates the deployment scope and configuration revision
+// for both initial scan seeding and outage restoration.
+func (r *RefreshTask) loadSavedInventory(ctx context.Context) (SavedInventory, error) {
+	if r.snapshots == nil {
+		return SavedInventory{}, ErrInventoryUnavailable
+	}
+	active, err := r.store.Load()
+	if err != nil {
+		return SavedInventory{}, err
+	}
+	saved, err := r.snapshots.Load(ctx, active.PelicanURL+"\x00"+active.RouterDomain)
+	if err != nil {
+		return SavedInventory{}, err
+	}
+	fingerprint, err := r.fingerprint(ctx)
+	if err != nil {
+		return SavedInventory{}, err
+	}
+	if fingerprint != saved.Fingerprint {
+		return SavedInventory{}, errors.New("saved inventory belongs to a different configuration revision")
+	}
+	return saved, nil
+}
+
 // RestoreInventory is called after a failed startup refresh. Only a snapshot
 // from the same deployment, settings and policy revision may be reapplied.
 func (r *RefreshTask) RestoreInventory(ctx context.Context) error {
@@ -182,23 +206,13 @@ func (r *RefreshTask) RestoreInventory(ctx context.Context) error {
 		return err
 	}
 	defer r.release()
-	if r.snapshots == nil {
-		return ErrInventoryUnavailable
+	saved, err := r.loadSavedInventory(ctx)
+	if err != nil {
+		return err
 	}
 	active, err := r.store.Load()
 	if err != nil {
 		return err
-	}
-	saved, err := r.snapshots.Load(ctx, active.PelicanURL+"\x00"+active.RouterDomain)
-	if err != nil {
-		return err
-	}
-	fingerprint, err := r.fingerprint(ctx)
-	if err != nil {
-		return err
-	}
-	if fingerprint != saved.Fingerprint {
-		return errors.New("saved inventory belongs to a different configuration revision")
 	}
 	for i := range saved.Servers {
 		saved.Servers[i].Stale = true

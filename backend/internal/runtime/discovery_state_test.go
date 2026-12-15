@@ -69,6 +69,11 @@ func TestDiscoverySurvivesPartialFailureAndRestartThenConfirmsDeletion(t *testin
 		t.Fatal("missing complete discovery evidence")
 	}
 	failure.Store(1)
+	closeDB()
+	refresh, closeDB = open()
+	// Partial startup must seed its candidate before synchronization, even
+	// if the routing backend also lost its derived configuration.
+	delete(routes, "automatic.example.test")
 	if err := refresh.Refresh(t.Context()); err == nil {
 		t.Fatal("partial discovery should degrade readiness")
 	}
@@ -76,7 +81,7 @@ func TestDiscoverySurvivesPartialFailureAndRestartThenConfirmsDeletion(t *testin
 		t.Fatal("partial discovery erased last complete timestamp")
 	}
 	if routes["automatic.example.test"] != "192.0.2.3:25565" {
-		t.Fatal("node failure destroyed working route")
+		t.Fatal("node failure during restart lost the saved route")
 	}
 	closeDB()
 	failure.Store(2)
