@@ -3,9 +3,12 @@
 ## Product milestones
 
 See the [product vision](PRODUCT-VISION.md) and the acceptance checklist for each milestone.
-The v1.1.0 release is the starting point. Only v1.2.0 is in development.
+The v1.1.0 release is the starting point. The v1.2.0
+candidate is validated and [awaiting review](https://github.com/zurco34/pelican-mc-router/pull/124).
+A checkmark indicates completed implementation and validation. See the
+changelog for published releases. Later milestones remain gated.
 
-- [ ] [v1.2.0 — Visual overhaul and server inventory](milestones/v1.2.0-interface-overhaul.md)
+- [x] [v1.2.0 — Visual overhaul and server inventory](milestones/v1.2.0-interface-overhaul.md)
 - [ ] [v1.3.0 — Manual server management](milestones/v1.3.0-manual-management.md)
 - [ ] [v1.4.0 — Intelligent discovery](milestones/v1.4.0-intelligent-discovery.md)
 - [ ] [v1.5.0 — Monitoring and diagnostics](milestones/v1.5.0-diagnostics.md)

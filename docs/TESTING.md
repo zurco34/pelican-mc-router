@@ -71,10 +71,26 @@ docker compose --file docker-compose.yml config >/dev/null
 MINECRAFT_BIND_ADDRESS=127.0.0.1 MINECRAFT_PORT=32566 ./scripts/compose-lifecycle-test.sh
 ```
 
-For an authenticated restart check use a disposable deployment with a test
+For an authenticated restart check, use a disposable deployment with a test
 OIDC issuer, mounted secrets and a fake panel. Check denied requests without
 a token and with an unrelated role. Verify a viewer sees the cached server
 and cannot reconcile. Set Dark with a light OS preference, restart the
 container at the same origin, wait for readiness and reload. Verify Dark,
 the recovered inventory and a successful operator reconciliation.
 See [deployment](DEPLOYMENT.md) and the [release matrix](RELEASE-LIFECYCLE.md).
+
+For an upgrade test, start with a separate v1.1.0 instance and choose an
+explicit theme opposite the operating system preference. Close the browser.
+Stop the old writer, retain a backup and replace it with the candidate using
+the same test data and mounted secret references. Reopen the browser profile
+on the same origin. Confirm the theme before the first paint, the presence
+of inventory after readiness and the absence of bootstrap access. Repeat
+on the candidate with System selected and change the OS color preference.
+
+To verify a failed refresh, capture the authorized inventory response in
+memory, then have the test panel return 503. Request reconciliation as an
+operator and check that liveness stays 200 while readiness becomes 503.
+Compare the cached response including its timestamp. Load all four views
+and confirm that no requests reach the panel and the stale-data warning
+appears. Restore the test panel and reconcile again. Expect readiness 200
+and the warning to clear after reloading.

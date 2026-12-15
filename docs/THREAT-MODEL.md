@@ -23,9 +23,30 @@ private routing-backend control plane.
 - Containers run non-root with a read-only filesystem, dropped capabilities,
   and `no-new-privileges`.
 
+## Private inventory views
+
+[ADR-0009](adr/ADR-0009-private-inventory-dashboard.md) extends authenticated
+topology reads to the browser. Require the viewer role for every page and the
+inventory API. The operator inherits viewer access. Independently check operator
+authorization and the custom CSRF header on reconciliation. A hidden button
+is only a presentation choice.
+
+Treat server names, hostnames and identifiers as untrusted values. Use Go
+contextual escaping, embedded static assets with CSP hashes, frame denial,
+no-referrer and no-store. The browser stores only the appearance preference.
+Search operates on the rendered rows without putting terms in the URL.
+Clipboard writes require a deliberate user action. Use only synthetic
+addresses and identifiers for browser tests and documentation images.
+
 ## Residual risks
 
 The operator remains responsible for reverse-proxy exposure, OIDC issuer and
 role configuration, secret-file permissions, backup encryption/storage, and
 keeping the management network private. Validate every upgrade with the
 disposable lifecycle matrix before production use.
+
+A viewer can copy or capture displayed private topology. Browser history,
+clipboard synchronization and proxy access logs can retain identifiers even
+with no-store. Restrict access on shared devices and redact detail paths in
+proxy and tracing systems. A desired route can differ from a running proxy
+after a policy change or failed refresh. The dashboard does not verify reachability.
