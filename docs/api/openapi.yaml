@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pelican MC Router API
-  version: 1.4.0
+  version: 1.5.0
   description: Stable v1 management API. Credentials and raw backend diagnostics are never returned.
 paths:
   /:
@@ -239,6 +239,53 @@ paths:
       security: [{oidcBearer: []}]
       parameters: [{name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}]
       responses: {'204': {description: Deleted}, '400': {$ref: '#/components/responses/Error'}, '401': {$ref: '#/components/responses/Error'}, '403': {$ref: '#/components/responses/Error'}, '404': {$ref: '#/components/responses/Error'}, '409': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}
+  /dashboard/diagnostics:
+    get:
+      operationId: dashboardDiagnostics
+      summary: Cached control-plane diagnostics (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/diagnostics:
+    get:
+      operationId: getDiagnostics
+      summary: Read cached observations without network probes (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Control-plane observations with separate DNS and route evidence, content: {application/json: {schema: {$ref: '#/components/schemas/Diagnostics'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/diagnostics/export:
+    get:
+      operationId: exportDiagnostics
+      summary: Download aggregate report without topology or server-supplied text (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Sanitized aggregate findings, content: {application/json: {schema: {$ref: '#/components/schemas/DiagnosticExport'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/servers/{serverUUID}/diagnostics:
+    parameters: [{$ref: '#/components/parameters/ServerUUID'}]
+    post:
+      operationId: testServerConnection
+      summary: Probe one existing authorized destination (operator)
+      description: No caller-supplied host or port is accepted. Requires the CSRF header, global cooldown and exclusive monitoring worker gate. A successful request returns cached observations, including offline or unknown findings.
+      security: [{oidcBearer: []}]
+      parameters:
+        - {name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}
+      responses:
+        '200': {description: Completed connection test, content: {application/json: {schema: {$ref: '#/components/schemas/Diagnostics'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bootstrapBearer: {type: http, scheme: bearer, description: Mounted one-time bootstrap token; only while setup is incomplete.}
@@ -273,6 +320,78 @@ components:
     ActionHistory: {description: Bounded sensitive actions, content: {application/json: {schema: {$ref: '#/components/schemas/ActionHistory'}}}}
     ManualReconcile: {description: Reconciliation completed, content: {application/json: {schema: {$ref: '#/components/schemas/ManualReconcile'}}}}
   schemas:
+    Diagnostics:
+      type: object
+      additionalProperties: false
+      required: [network, proxy_network_verified, interval_seconds, timeout_ms, concurrency, expected_dns_configured, last_completed_at, state, backend_state, observation_source, extra_managed, omitted, results, route_differences, differences_omitted]
+      properties:
+        network: {type: string, enum: [control_plane]}
+        proxy_network_verified: {type: boolean, enum: [false]}
+        interval_seconds: {type: integer, minimum: 10, maximum: 86400}
+        timeout_ms: {type: integer, minimum: 100, maximum: 10000}
+        concurrency: {type: integer, minimum: 1, maximum: 16}
+        expected_dns_configured: {type: boolean}
+        last_completed_at: {type: string, format: date-time}
+        state: {type: string, enum: [pending, complete, partial, inventory_unavailable]}
+        backend_state: {type: string, enum: [matched, drift, unavailable, stale, partial]}
+        observation_source: {type: string, enum: [mc_router_api, infrared_files, unavailable]}
+        extra_managed: {type: integer, minimum: 0}
+        omitted: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 2048, items: {$ref: '#/components/schemas/DiagnosticResult'}}
+        route_differences: {type: array, maxItems: 4096, items: {$ref: '#/components/schemas/RouteDifference'}}
+        differences_omitted: {type: integer, minimum: 0}
+    RouteDifference:
+      type: object
+      additionalProperties: false
+      required: [domain, desired, observed, state]
+      properties:
+        domain: {type: string, maxLength: 253}
+        desired: {type: string, maxLength: 265}
+        observed: {type: string, maxLength: 265}
+        state: {type: string, enum: [missing, mismatch, extra_managed]}
+    DiagnosticResult:
+      type: object
+      additionalProperties: false
+      required: [server_id, name, state, reason, tcp, minecraft, route_state, checked_at, stale, latency_ms, version, players, max_players, dns]
+      properties:
+        server_id: {type: string}
+        name: {type: string}
+        state: {type: string, enum: [online, offline, unknown]}
+        reason: {type: string, enum: [pending, java_status, connect_failed, connect_timeout, status_failed, policy_denied, disabled, invalid_destination, cycle_timeout, inventory_unavailable]}
+        tcp: {type: string, enum: [unknown, failed, reachable]}
+        minecraft: {type: string, enum: [unknown, failed, responded]}
+        route_state: {type: string, enum: [unknown, not_configured, matched, missing, mismatch]}
+        checked_at: {type: string, format: date-time}
+        stale: {type: boolean}
+        latency_ms: {type: integer, format: int64, nullable: true, minimum: 0}
+        version: {type: string, maxLength: 96}
+        players: {type: integer, nullable: true, minimum: 0}
+        max_players: {type: integer, nullable: true, minimum: 0}
+        dns:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [domain, address_state, srv_state]
+            properties:
+              domain: {type: string}
+              address_state: {type: string, enum: [unknown, unresolved, resolved_unverified, address_mismatch, verified]}
+              srv_state: {type: string, enum: [unknown, absent, missing_for_custom_port, lookup_failed, too_many_records, verified, unavailable, port_mismatch, target_unresolved, resolved_unverified, address_mismatch]}
+    DiagnosticExport:
+      type: object
+      additionalProperties: false
+      required: [network, proxy_network_verified, state, last_completed_at, servers, routes, dns_findings, omitted, extra_managed]
+      properties:
+        network: {type: string, enum: [control_plane]}
+        proxy_network_verified: {type: boolean, enum: [false]}
+        state: {type: string}
+        last_completed_at: {type: string, format: date-time}
+        servers: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        routes: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        dns_findings: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        omitted: {type: integer, minimum: 0}
+        extra_managed: {type: integer, minimum: 0}
     DiscoverySettings:
       type: object
       additionalProperties: false

@@ -18,6 +18,7 @@
     {{if .Inventory.PlanAvailable}}{{template "routes" .Inventory}}{{end}}
   {{else if .Selected}}
     {{template "details" .Selected}}
+ <p><a href="/dashboard/diagnostics">Inspect monitoring and connection diagnostics</a></p>
   {{else}}
     <section class="card empty">
       <h2>Server not found</h2>
@@ -26,7 +27,7 @@
     </section>
   {{end}}
   {{if .Inventory.PlanAvailable}}
-    <p class="hint">{{template "icon" "info"}}<span>Routes show desired configuration. Proxy configuration and Minecraft availability are unverified.</span></p>
+    <p class="hint">{{template "icon" "info"}}<span>Routes show desired configuration. Proxy configuration and Minecraft availability are unverified on this page. See Diagnostics for independent observations.</span></p>
   {{end}}
 {{end}}
 {{end}}

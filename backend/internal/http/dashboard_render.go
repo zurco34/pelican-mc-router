@@ -5,13 +5,15 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
-	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"html/template"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 )
 
 //go:embed templates/*.html static/*.css static/*.js
@@ -33,7 +35,7 @@ func contentHash(source string) string {
 }
 
 func dashboardLayout() (*template.Template, string) {
-	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")+asset("server-editor.js")+asset("discovery.js")
+	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")+asset("server-editor.js")+asset("discovery.js")+asset("diagnostics.js")
 	csp := "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
 		"form-action 'none'; connect-src 'self'; style-src " + contentHash(css) +
 		"; script-src " + contentHash(initJS) + " " + contentHash(js)
@@ -56,6 +58,7 @@ func dashboardLayout() (*template.Template, string) {
 			return strings.Join(values, ", ")
 		},
 		"discoveryReason": discovery.ReasonText,
+		"monitorReason":   monitoring.ReasonText,
 		"destination":     func(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) },
 		"styles":          func() template.CSS { return template.CSS(css) },
 		"themeInit":       func() template.JS { return template.JS(initJS) },

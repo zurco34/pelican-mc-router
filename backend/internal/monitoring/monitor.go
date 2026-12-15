@@ -1,0 +1,334 @@
+package monitoring
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/zurco34/pelican-mc-router/internal/router"
+)
+
+type Service struct {
+	cfg        Config
+	source     Source
+	policy     Policy
+	resolver   Resolver
+	dialer     Dialer
+	observer   Observer
+	manual     Policy
+	routes     router.RouteObserver
+	gate       chan struct{}
+	mu         sync.RWMutex
+	report     Report
+	nextManual time.Time
+}
+
+func New(cfg Config, source Source, policy Policy, observer Observer) (*Service, error) {
+	if cfg.Interval < 10*time.Second || cfg.Interval > 24*time.Hour || cfg.Timeout < 100*time.Millisecond || cfg.Timeout > 10*time.Second || cfg.Concurrency < 1 || cfg.Concurrency > 16 || cfg.PublicPort < 1 || cfg.PublicPort > 65535 || source == nil || policy == nil {
+		return nil, errors.New("invalid monitoring configuration")
+	}
+	if len(cfg.ExpectedProxyIPs) > 32 {
+		return nil, errors.New("too many expected proxy addresses")
+	}
+	for _, raw := range cfg.ExpectedProxyIPs {
+		ip, err := netip.ParseAddr(raw)
+		if err != nil || ip.Zone() != "" || !ip.IsGlobalUnicast() {
+			return nil, errors.New("invalid expected proxy address")
+		}
+	}
+	cfg.ExpectedProxyIPs = append([]string{}, cfg.ExpectedProxyIPs...)
+	s := &Service{cfg: cfg, source: source, policy: policy, resolver: net.DefaultResolver, dialer: &net.Dialer{}, observer: observer, gate: make(chan struct{}, 1)}
+	s.report = s.emptyReport()
+	return s, nil
+}
+func (s *Service) emptyReport() Report {
+	return Report{Network: "control_plane", IntervalSeconds: int(s.cfg.Interval / time.Second), TimeoutMS: s.cfg.Timeout.Milliseconds(), Concurrency: s.cfg.Concurrency, ExpectedDNSConfigured: len(s.cfg.ExpectedProxyIPs) > 0, State: "pending", BackendState: "unavailable", ObservationSource: "unavailable", Results: []Result{}, RouteDifferences: []RouteDifference{}}
+}
+func fingerprint(t Target) string {
+	data, _ := json.Marshal(t)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// WithResolver replaces DNS resolution before the service starts (for isolated deployments and tests).
+func (s *Service) WithResolver(resolver Resolver) *Service {
+	if resolver != nil {
+		s.resolver = resolver
+	}
+	return s
+}
+func (s *Service) WithRoutes(reader router.RouteObserver) *Service { s.routes = reader; return s }
+func (s *Service) WithManualPolicy(policy Policy) *Service         { s.manual = policy; return s }
+
+// Snapshot returns a detached cached report. It invalidates results against
+// current cached inventory without performing network requests.
+func (s *Service) Snapshot(ctx context.Context) Report {
+	s.mu.RLock()
+	raw, _ := json.Marshal(s.report)
+	fingerprints := map[string]string{}
+	for _, r := range s.report.Results {
+		fingerprints[r.ID] = r.fingerprint
+	}
+	s.mu.RUnlock()
+	var report Report
+	_ = json.Unmarshal(raw, &report)
+	targets, err := s.source.Targets(ctx)
+	if err != nil {
+		report.State = "inventory_unavailable"
+		report.BackendState = "stale"
+		for i := range report.Results {
+			report.Results[i] = unknown(report.Results[i].ID, report.Results[i].Name, "inventory_unavailable")
+		}
+		return report
+	}
+	targets = append([]Target{}, targets...)
+	sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
+	previous := map[string]Result{}
+	for _, r := range report.Results {
+		r.fingerprint = fingerprints[r.ID]
+		previous[r.ID] = r
+	}
+	if len(targets) != len(previous) {
+		report.BackendState = "stale"
+	}
+	report.Results = []Result{}
+	report.Omitted = 0
+	if len(targets) > MaxTargets {
+		report.Omitted = len(targets) - MaxTargets
+		targets = targets[:MaxTargets]
+	}
+	for _, t := range targets {
+		r, ok := previous[t.ID]
+		if !ok || r.fingerprint != fingerprint(t) || (!r.CheckedAt.IsZero() && time.Since(r.CheckedAt) > 2*s.cfg.Interval) {
+			report.BackendState = "stale"
+			r = unknown(t.ID, t.Name, "pending")
+		} else {
+			r.DNS = append([]DNSResult{}, r.DNS...)
+		}
+		report.Results = append(report.Results, r)
+	}
+	return report
+}
+func unknown(id, name, reason string) Result {
+	return Result{ID: id, Name: name, State: "unknown", Reason: reason, TCP: "unknown", Minecraft: "unknown", RouteState: "unknown", DNS: []DNSResult{}}
+}
+
+// Run serializes scheduled and interactive work. Manual traffic is globally
+// throttled even when the HTTP limiter is not installed by a test consumer.
+func (s *Service) Run(ctx context.Context, id string) error {
+	select {
+	case s.gate <- struct{}{}:
+	default:
+		return ErrBusy
+	}
+	defer func() { <-s.gate }()
+	if id != "" {
+		s.mu.Lock()
+		if time.Now().Before(s.nextManual) {
+			s.mu.Unlock()
+			return ErrBusy
+		}
+		s.nextManual = time.Now().Add(5 * time.Second)
+		s.mu.Unlock()
+	}
+	budget := s.cfg.Interval
+	if budget > 30*time.Second {
+		budget = 30 * time.Second
+	}
+	if id != "" && budget > 12*time.Second {
+		budget = 12 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	targets, err := s.source.Targets(ctx)
+	if err != nil {
+		s.mu.Lock()
+		s.report.State = "inventory_unavailable"
+		s.report.BackendState = "stale"
+		for i, r := range s.report.Results {
+			s.report.Results[i] = unknown(r.ID, r.Name, "inventory_unavailable")
+		}
+		s.mu.Unlock()
+		if s.observer != nil {
+			s.observer.ObserveMonitoring(s.Snapshot(ctx))
+		}
+		return errors.New("diagnostic inventory unavailable")
+	}
+	targets = append([]Target{}, targets...)
+	sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
+	validIDs := map[string]bool{}
+	candidates := targets
+	if len(candidates) > MaxTargets {
+		candidates = candidates[:MaxTargets]
+	}
+	for _, t := range candidates {
+		validIDs[t.ID] = true
+	}
+	if id != "" {
+		found := false
+		for _, t := range candidates {
+			if t.ID == id {
+				targets = []Target{t}
+				found = true
+				break
+			}
+		}
+		if !found {
+			return ErrNotFound
+		}
+	}
+	report := s.emptyReport()
+	report.State = "complete"
+	report.BackendState = "unavailable"
+	report.ObservationSource = "unavailable"
+	if len(targets) > MaxTargets {
+		report.Omitted = len(targets) - MaxTargets
+		targets = targets[:MaxTargets]
+	}
+	observed := router.ObservedRoutes{}
+	if s.routes != nil {
+		observationTimeout := s.cfg.Timeout
+		if observationTimeout > 2*time.Second {
+			observationTimeout = 2 * time.Second
+		}
+		bounded, done := context.WithTimeout(ctx, observationTimeout)
+		observed, err = s.routes.ObserveRoutes(bounded)
+		done()
+		if err == nil {
+			report.BackendState = "matched"
+			report.ObservationSource = observed.Source
+		}
+	}
+	desired := map[string]bool{}
+	for _, t := range targets {
+		for _, domain := range t.Domains {
+			desired[domain] = true
+		}
+	}
+	// Extra entries are meaningful only for a full scan. Foreign entries never
+	// contribute, and observations cannot mutate either backend.
+	if report.Omitted > 0 && report.BackendState != "unavailable" {
+		report.BackendState = "partial"
+	}
+	if id == "" && report.Omitted == 0 && report.BackendState != "unavailable" {
+		for domain := range observed.Managed {
+			if !desired[domain] {
+				report.ExtraManaged++
+			}
+		}
+		if report.ExtraManaged > 0 {
+			report.BackendState = "drift"
+		}
+	}
+	if report.BackendState != "unavailable" {
+		report.RouteDifferences, report.DifferencesOmitted = routeDifferences(targets, observed, id == "" && report.Omitted == 0)
+	}
+	report.Results = make([]Result, len(targets))
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for w := 0; w < s.cfg.Concurrency; w++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := range jobs {
+				t := targets[i]
+				r := s.check(ctx, t)
+				r.RouteState = routeState(t, observed, report.BackendState != "unavailable")
+				report.Results[i] = r
+			}
+		}()
+	}
+	for i := range targets {
+		jobs <- i
+	}
+	close(jobs)
+	workers.Wait()
+	for _, r := range report.Results {
+		if r.RouteState == "missing" || r.RouteState == "mismatch" {
+			report.BackendState = "drift"
+		}
+	}
+	report.LastCompletedAt = time.Now().UTC()
+	if ctx.Err() != nil {
+		report.State = "partial"
+	}
+	s.mu.Lock()
+	if id != "" {
+		old := s.report
+		kept := make([]Result, 0, len(old.Results))
+		for _, r := range old.Results {
+			if validIDs[r.ID] {
+				kept = append(kept, r)
+			}
+		}
+		old.Results = kept
+		updated := false
+		for i, r := range old.Results {
+			if r.ID == id {
+				old.Results[i] = report.Results[0]
+				updated = true
+			}
+		}
+		if !updated {
+			old.Results = append(old.Results, report.Results[0])
+		}
+		old.State = "partial"
+		old.BackendState = "partial"
+		old.ObservationSource = report.ObservationSource
+		s.report = old
+	} else {
+		s.report = report
+	}
+	s.mu.Unlock()
+	if s.observer != nil {
+		s.observer.ObserveMonitoring(s.Snapshot(ctx))
+	}
+	return ctx.Err()
+}
+func (s *Service) Serve(ctx context.Context) error {
+	for {
+		_ = s.Run(ctx, "")
+		timer := time.NewTimer(s.cfg.Interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+	}
+}
+func routeState(t Target, observed router.ObservedRoutes, available bool) string {
+	if len(t.Domains) == 0 {
+		return "not_configured"
+	}
+	if !available {
+		return "unknown"
+	}
+	for _, name := range t.Domains {
+		actual, ok := observed.Routes[name]
+		if !ok {
+			return "missing"
+		}
+		host, port, err := net.SplitHostPort(actual)
+		if err != nil || !sameHost(host, t.Host) || port != strconv.Itoa(t.Port) {
+			return "mismatch"
+		}
+	}
+	return "matched"
+}
+func sameHost(a, b string) bool {
+	left, le := netip.ParseAddr(a)
+	right, re := netip.ParseAddr(b)
+	if le == nil && re == nil {
+		return left.Unmap() == right.Unmap()
+	}
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}

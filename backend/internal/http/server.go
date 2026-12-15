@@ -73,6 +73,7 @@ type setupRequest struct {
 }
 
 type Server struct {
+	monitor              monitorService
 	discoveryManager     discoveryManager
 	managedServers       serverManager
 	policySerializer     policySerializer
@@ -158,6 +159,10 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/dashboard/diagnostics", s.managementViewer(s.dashboardPage("diagnostics")))
+	router.Get("/api/v1/diagnostics", s.managementViewer(s.readDiagnostics))
+	router.Get("/api/v1/diagnostics/export", s.managementViewer(s.exportDiagnostics))
+	router.Post("/api/v1/servers/{serverUUID}/diagnostics", s.managementOperator(s.testServer))
 	router.Get("/dashboard/discovery", s.managementViewer(s.dashboardPage("discovery")))
 	router.Get("/api/v1/discovery", s.managementViewer(s.readDiscovery))
 	router.Put("/api/v1/discovery/settings", s.managementOperator(s.configureDiscovery))

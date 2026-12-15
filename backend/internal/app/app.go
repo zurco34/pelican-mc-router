@@ -114,6 +114,14 @@ func Run(ctx context.Context) error {
 	}
 	managedServers := runtime.NewManagedServers(refresher, routePolicyStore, destinations)
 
+	monitoringMetrics, err := observability.NewMonitoringMetrics(metricsRegistry)
+	if err != nil {
+		return fmt.Errorf("create monitoring metrics: %w", err)
+	}
+	monitor, err := newMonitoring(cfg.Monitoring, refresher, routeController, destinations, monitoringMetrics)
+	if err != nil {
+		return fmt.Errorf("configure monitoring: %w", err)
+	}
 	setupService := setup.NewService(
 		settingsStore,
 		validator,
@@ -146,7 +154,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
+	).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),
@@ -189,11 +197,15 @@ func Run(ctx context.Context) error {
 	server := newHTTPServer(address, httpRouter, cfg.Server)
 
 	return runLifecycle(ctx, server, func(runtimeCtx context.Context) error {
-		return runtimeScheduler.Run(
-			runtimeCtx,
-			cfg.Discovery.Interval,
-			refresher,
-		)
+		workerCtx, cancel := context.WithCancel(runtimeCtx)
+		defer cancel()
+		results := make(chan error, 2)
+		go func() { results <- monitor.Serve(workerCtx) }()
+		go func() { results <- runtimeScheduler.Run(workerCtx, cfg.Discovery.Interval, refresher) }()
+		first := <-results
+		cancel()
+		second := <-results
+		return errors.Join(first, second)
 	})
 }
 

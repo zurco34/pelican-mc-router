@@ -78,6 +78,12 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "diagnostics":
+			model.MonitorUnavailable = s.monitor == nil
+			if s.monitor != nil {
+				model.Monitoring = s.monitor.Snapshot(ctx)
+			}
+			model.CanDiagnose = s.monitor != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil && (s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		case "discovery":
 			if s.discoveryManager != nil {
 				model.Discovery = s.discoveryManager.DiscoveryReport()

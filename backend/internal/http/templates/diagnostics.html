@@ -1,0 +1,25 @@
+{{define "diagnostics"}}
+<div class="title-row"><h1>Diagnostics</h1>{{if not .MonitorUnavailable}}<a class="button" href="/api/v1/diagnostics/export" download>Export sanitized report</a>{{end}}</div>
+{{if .MonitorUnavailable}}<section class="card empty"><h2>Monitoring unavailable</h2><p>Check deployment configuration and reload this page.</p></section>{{else}}
+<p class="notice">Checks originate from the control-plane network. Proxy-network and end-to-end connectivity are unverified. Offline servers retain their routes.</p>
+<section class="card"><div class="card-heading"><h2>Monitoring status</h2></div><dl>
+<dt>Report</dt><dd>{{label .Monitoring.State}}</dd><dt>Last scheduled scan</dt><dd>{{template "time" .Monitoring.LastCompletedAt}}</dd>
+<dt>Schedule</dt><dd>{{.Monitoring.IntervalSeconds}} second delay after each scan · {{.Monitoring.TimeoutMS}} ms per server · {{.Monitoring.Concurrency}} workers</dd>
+<dt>Backend configuration</dt><dd>{{label .Monitoring.BackendState}} · {{label .Monitoring.ObservationSource}} · {{.Monitoring.ExtraManaged}} extra managed routes</dd>
+<dt>Public DNS expectation</dt><dd>{{if .Monitoring.ExpectedDNSConfigured}}Expected proxy IPs configured{{else}}Resolution only. Configure expected proxy IPs to verify DNS destinations.{{end}}</dd>
+</dl><p class="muted diagnostics-note">A matching mc-router API entry confirms configured routing. Infrared file matches confirm generated files only; loaded proxy state is unverified. Missing SRV records use Minecraft's default port 25565.</p>
+{{if .Monitoring.Omitted}}<p class="notice">{{.Monitoring.Omitted}} servers exceed this scan's safety limit. Their availability remains unknown.</p>{{end}}</section>
+<div class="toolbar diagnostics-toolbar"><label>Search diagnostics <input id="diagnostics-search" type="search"></label><label>Availability <select id="diagnostics-filter"><option value="all">All states</option><option value="online">Online</option><option value="offline">Offline</option><option value="unknown">Unknown</option></select></label><button type="button" id="diagnostics-reload">Reload results</button></div>
+<p id="diagnostics-feedback" role="status"></p>
+<section class="card table-card"><table id="diagnostics-table"><thead><tr><th>Server / availability</th><th>Java status</th><th>Route configuration</th><th>DNS / SRV</th><th>Last check</th><th>Action</th></tr></thead><tbody>
+{{range .Monitoring.Results}}<tr data-state="{{.State}}"><td><a href="/dashboard/servers/{{.ID}}">{{.Name}}</a>{{if .Stale}}<p class="badge unknown">Stale discovery</p>{{end}}
+<div><span class="badge {{if eq .State "online"}}success{{else}}unknown{{end}}">{{.State}}</span><p>{{monitorReason .Reason}}</p><small>TCP: {{label .TCP}}</small></div></td>
+<td data-label="Java status">{{if .Version}}{{.Version}}<br>{{.Players}} / {{.MaxPlayers}} players<br>{{.LatencyMS}} ms status latency{{else}}{{label .Minecraft}}{{end}}</td>
+<td data-label="Route configuration">{{label .RouteState}}</td>
+<td data-label="DNS / SRV">{{range .DNS}}<div><code>{{.Domain}}</code><br>DNS: {{label .AddressState}}<br>SRV: {{label .SRVState}}</div>{{else}}Not checked{{end}}</td>
+<td data-label="Last check">{{template "time" .CheckedAt}}</td><td data-label="Action">{{if $.CanDiagnose}}<button type="button" data-diagnose="{{.ID}}">Test connection</button>{{else}}Viewer access{{end}}</td></tr>{{else}}<tr><td colspan="6">No cached diagnostic targets. Wait for discovery and monitoring, then reload.</td></tr>{{end}}
+</tbody></table><p id="diagnostics-no-results" class="empty" hidden>No matching diagnostic results.</p></section>
+<section class="card table-card"><div class="card-heading"><h2>Route differences at last scheduled scan</h2></div>
+{{if .Monitoring.RouteDifferences}}<table aria-label="Route differences"><thead><tr><th>Domain</th><th>Desired destination</th><th>Observed destination</th><th>Finding</th></tr></thead><tbody>{{range .Monitoring.RouteDifferences}}<tr><td><code>{{.Domain}}</code></td><td data-label="Desired"><code>{{.Desired}}</code></td><td data-label="Observed"><code>{{.Observed}}</code></td><td data-label="Finding">{{label .State}}</td></tr>{{end}}</tbody></table>{{else}}<p class="diagnostics-note">{{if eq .Monitoring.BackendState "matched"}}No configuration differences observed.{{else}}No retained differences. Check the observation state and timestamp above.{{end}}</p>{{end}}
+{{if .Monitoring.DifferencesOmitted}}<p class="notice">{{.Monitoring.DifferencesOmitted}} additional differences exceed the report limit.</p>{{end}}</section>
+{{end}}{{end}}

@@ -41,3 +41,13 @@ infrared:
 logging:
   level: "info"
   format: "json"
+
+# Deployment-managed probe authorization. Empty CIDRs block TCP/Java probes.
+monitoring:
+  interval: 60s
+  timeout: 3s
+  concurrency: 4
+  cidrs: ""
+  dns_suffixes: ""
+  expected_proxy_ips: ""
+  public_port: 25565
