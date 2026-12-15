@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func (s *Service) check(ctx context.Context, t Target) Result {
+func (s *Service) check(ctx context.Context, t Target, cfg Config) Result {
 	r := unknown(t.ID, t.Name, "pending")
 	r.fingerprint = fingerprint(t)
 	r.Stale = t.Stale
@@ -22,7 +22,7 @@ func (s *Service) check(ctx context.Context, t Target) Result {
 		return r
 	}
 	scanCtx := ctx
-	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
 	r.CheckedAt = time.Now().UTC()
 	if t.Port < 1 || t.Port > 65535 || len(t.Host) > 253 {
@@ -45,7 +45,7 @@ func (s *Service) check(ctx context.Context, t Target) Result {
 	ip, parseErr := netip.ParseAddr(pinned)
 	if err != nil || parseErr != nil || ip.Zone() != "" {
 		r.Reason = "policy_denied"
-		r.DNS = s.dns(ctx, t.Domains)
+		r.DNS = s.dns(ctx, t.Domains, cfg)
 		return r
 	}
 	start := time.Now()
@@ -63,7 +63,7 @@ func (s *Service) check(ctx context.Context, t Target) Result {
 			r.TCP = "unknown"
 			r.Reason = "cycle_timeout"
 		}
-		r.DNS = s.dns(ctx, t.Domains)
+		r.DNS = s.dns(ctx, t.Domains, cfg)
 		return r
 	}
 	r.TCP = "reachable"
@@ -90,6 +90,6 @@ func (s *Service) check(ctx context.Context, t Target) Result {
 		ms := time.Since(start).Milliseconds()
 		r.LatencyMS = &ms
 	}
-	r.DNS = s.dns(ctx, t.Domains)
+	r.DNS = s.dns(ctx, t.Domains, cfg)
 	return r
 }

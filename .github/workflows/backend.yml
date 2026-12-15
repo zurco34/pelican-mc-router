@@ -111,4 +111,4 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Verify the embedded dashboard in Chromium
         working-directory: backend
-        run: go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics)Browser$' ./internal/http
+        run: go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics|Management)Browser$' ./internal/http

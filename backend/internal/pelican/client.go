@@ -45,11 +45,14 @@ func NewClient(cfg Config) (*Client, error) {
 		timeout = defaultTimeout
 	}
 
+	httpClient := &http.Client{Timeout: timeout}
+	if cfg.Transport != nil {
+		httpClient.Transport = cfg.Transport
+		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	return &Client{
-		cfg: cfg,
-		httpClient: &http.Client{
-			Timeout: timeout,
-		},
-		retry: cfg.Retry,
+		cfg:        cfg,
+		httpClient: httpClient,
+		retry:      cfg.Retry,
 	}, nil
 }

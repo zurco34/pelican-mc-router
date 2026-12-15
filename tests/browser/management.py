@@ -1,0 +1,129 @@
+"""Exercise ordinary administration through the real configuration UI."""
+import json
+import os
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+bootstrap, operator, viewer, panel = sys.argv[1:]
+
+def capture(page, name):
+    page.evaluate("window.scrollTo(0, 0)")
+    if axe := os.environ.get("DASHBOARD_AXE"):
+        page.evaluate(Path(axe).read_text())
+        violations = page.evaluate("""async () => (await axe.run(document, {
+          runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}
+        })).violations.map(v=>[v.id,v.nodes.map(n=>n.target)])""")
+        assert not violations, violations
+    if output := os.environ.get("MANAGEMENT_SCREENSHOTS"):
+        Path(output).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(output)/(name + ".png")), full_page=True)
+
+with sync_playwright() as driver:
+    browser = driver.chromium.launch()
+    page = browser.new_page(viewport={"width":1440,"height":1000})
+    page.set_default_timeout(7000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.goto(bootstrap + "/setup")
+    expect(page.locator("h1")).to_have_text("Initial setup")
+    page.locator("#theme-toggle").select_option("dark")
+    capture(page, "setup-dark")
+    form = page.locator("#configuration-form")
+    form.locator('[name="bootstrap_token"]').fill("fixture-bootstrap-value")
+    form.locator('[name="panel_url"]').fill(panel)
+    form.locator('[name="secret_name"]').fill("mounted-pelican-fixture")
+    form.locator('[name="router_domain"]').fill("mc.example.test")
+    page.locator("#test-panel").click()
+    expect(page.locator("#configuration-feedback")).to_have_text("Pelican connection succeeded.")
+    page.locator("#test-backend").click()
+    expect(page.locator("#configuration-feedback")).to_contain_text("readable")
+    form.get_by_role("button", name="Preview configuration", exact=True).click()
+    expect(page.locator("#apply-configuration")).to_be_enabled()
+    expect(page.locator("#configuration-preview")).to_contain_text("automatic.mc.example.test")
+    page.locator("#apply-configuration").click()
+    expect(page.locator("#setup-success")).to_be_visible()
+    assert page.request.get(bootstrap + "/setup").status == 404
+    assert page.request.post(bootstrap + "/api/v1/browser-setup", headers={"Authorization":"Bearer fixture-bootstrap-value","X-Pelican-MC-Router-CSRF":"1"}).status == 404
+    page.goto(operator + "/dashboard/settings")
+    form = page.locator("#configuration-form")
+    form.locator('[name="router_domain"]').fill("play.example.test")
+    form.locator('[name="discovery_interval"]').fill("12")
+    form.locator('[name="monitor_timeout"]').fill("700")
+    form.locator('[name="monitor_workers"]').fill("3")
+    form.locator('[name="expected_proxy_ips"]').fill("192.0.2.90")
+    form.get_by_role("button", name="Preview configuration", exact=True).click()
+    expect(page.locator("#apply-configuration")).to_be_enabled()
+    page.locator("#apply-configuration").click()
+    expect(page.locator("#configuration-feedback")).to_have_text("Configuration applied.")
+    expect(page.locator("#configuration-state")).to_have_text("applied")
+    expect(form.locator('[name="secret_name"]')).to_have_value("")
+    # An open settings form must not overwrite an intervening server edit.
+    edit_page = browser.new_page()
+    edit_page.on("dialog", lambda dialog: dialog.accept())
+    edit_page.goto(operator + "/dashboard/servers")
+    edit_page.locator("#open-server-editor").click()
+    edit = edit_page.locator("#server-form")
+    edit.locator('[name="name"]').fill("Manual")
+    edit.locator('[name="backend_host"]').fill("192.0.2.10")
+    edit.locator('[name="backend_port"]').fill("25566")
+    edit.locator('[name="primary_hostname"]').fill("manual.example.test")
+    edit.locator('[name="aliases"]').fill("alias.example.test")
+    edit.get_by_role("button", name="Preview routes", exact=True).click()
+    expect(edit_page.locator("#apply-server-change")).to_be_enabled()
+    edit_page.locator("#apply-server-change").click()
+    edit_page.wait_for_url("**/dashboard/servers/manual-*")
+    edit_page.close()
+    form.get_by_role("button", name="Preview configuration", exact=True).click()
+    expect(page.locator("#configuration-feedback")).to_contain_text("changed")
+    expect(page.locator("#apply-configuration")).to_be_disabled()
+    page.reload()
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Export configuration", exact=True).click()
+    text = Path(download.value.path()).read_text()
+    exported = json.loads(text)
+    for sensitive in ("fixture-pelican-value", "mounted-pelican-fixture", "pelican_secret_name", "api_key"):
+        assert sensitive not in text
+    assert len(exported["servers"]) == 1
+    imported = json.loads(text)
+    imported["router_domain"] = "restored.example.test"
+    imported["options"]["discovery_interval_seconds"] = 14
+    page.locator("#configuration-import").set_input_files({"name":"configuration.json","mimeType":"application/json","buffer":json.dumps(imported).encode()})
+    expect(page.locator("#configuration-feedback")).to_contain_text("Import loaded")
+    page.locator("#configuration-form").get_by_role("button", name="Preview configuration", exact=True).click()
+    expect(page.locator("#configuration-preview")).to_contain_text("manual.example.test")
+    expect(page.locator("#configuration-preview")).to_contain_text("automatic.restored.example.test")
+    page.locator("#apply-configuration").click()
+    expect(page.locator("#configuration-feedback")).to_have_text("Configuration applied.")
+    # Unknown credential fields must be rejected without a mutation.
+    invalid = {**imported, "api_key":"must-not-be-accepted"}
+    page.locator("#configuration-import").set_input_files({"name":"invalid.json","mimeType":"application/json","buffer":json.dumps(invalid).encode()})
+    expect(page.locator("#configuration-feedback")).to_contain_text("Import loaded")
+    page.locator("#configuration-form").get_by_role("button", name="Preview configuration", exact=True).click()
+    expect(page.locator("#configuration-feedback")).to_contain_text("invalid configuration document")
+    page.reload()
+    page.locator('[name="panel_url"]').fill("http://169.254.169.254/latest")
+    page.locator("#test-panel").click()
+    expect(page.locator("#configuration-feedback")).to_contain_text("endpoint denied")
+    page.reload()
+    for theme in ("light", "dark"):
+        page.locator("#theme-toggle").select_option(theme)
+        capture(page, "settings-" + theme)
+    for route, title in (("activity","Activity"),("about","About Pelican MC Router")):
+        page.get_by_role("link", name=route.title(), exact=True).focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("h1")).to_have_text(title)
+        if route == "activity":
+            expect(page.locator('[data-activity="configuration"]')).to_contain_text("applied")
+            page.locator("#activity-filter").select_option("configuration")
+            expect(page.locator('[data-activity="reconciliation"]')).to_be_hidden()
+        capture(page, route + "-dark")
+    for route in ("settings","activity","about"):
+        page.goto(viewer + "/dashboard/" + route)
+        expect(page.locator("#configuration-form")).to_have_count(0)
+        for width in (390,320):
+            page.set_viewport_size({"width":width,"height":844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+    browser.close()

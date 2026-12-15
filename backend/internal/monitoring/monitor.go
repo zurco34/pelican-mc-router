@@ -18,6 +18,8 @@ import (
 )
 
 type Service struct {
+	provider   func(context.Context) (Config, error)
+	wake       chan struct{}
 	cfg        Config
 	source     Source
 	policy     Policy
@@ -46,12 +48,13 @@ func New(cfg Config, source Source, policy Policy, observer Observer) (*Service,
 		}
 	}
 	cfg.ExpectedProxyIPs = append([]string{}, cfg.ExpectedProxyIPs...)
-	s := &Service{cfg: cfg, source: source, policy: policy, resolver: net.DefaultResolver, dialer: &net.Dialer{}, observer: observer, gate: make(chan struct{}, 1)}
+	s := &Service{cfg: cfg, source: source, policy: policy, resolver: net.DefaultResolver, dialer: &net.Dialer{}, observer: observer, gate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 	s.report = s.emptyReport()
 	return s, nil
 }
-func (s *Service) emptyReport() Report {
-	return Report{Network: "control_plane", IntervalSeconds: int(s.cfg.Interval / time.Second), TimeoutMS: s.cfg.Timeout.Milliseconds(), Concurrency: s.cfg.Concurrency, ExpectedDNSConfigured: len(s.cfg.ExpectedProxyIPs) > 0, State: "pending", BackendState: "unavailable", ObservationSource: "unavailable", Results: []Result{}, RouteDifferences: []RouteDifference{}}
+func (s *Service) emptyReport() Report { return s.emptyReportFor(s.cfg) }
+func (s *Service) emptyReportFor(cfg Config) Report {
+	return Report{configurationKey: configurationKey(cfg), Network: "control_plane", IntervalSeconds: int(cfg.Interval / time.Second), TimeoutMS: cfg.Timeout.Milliseconds(), Concurrency: cfg.Concurrency, ExpectedDNSConfigured: len(cfg.ExpectedProxyIPs) > 0, State: "pending", BackendState: "unavailable", ObservationSource: "unavailable", Results: []Result{}, RouteDifferences: []RouteDifference{}}
 }
 func fingerprint(t Target) string {
 	data, _ := json.Marshal(t)
@@ -72,6 +75,7 @@ func (s *Service) WithManualPolicy(policy Policy) *Service         { s.manual = 
 // current cached inventory without performing network requests.
 func (s *Service) Snapshot(ctx context.Context) Report {
 	s.mu.RLock()
+	previousConfiguration := s.report.configurationKey
 	raw, _ := json.Marshal(s.report)
 	fingerprints := map[string]string{}
 	for _, r := range s.report.Results {
@@ -80,6 +84,19 @@ func (s *Service) Snapshot(ctx context.Context) Report {
 	s.mu.RUnlock()
 	var report Report
 	_ = json.Unmarshal(raw, &report)
+	cfg, configErr := s.currentConfiguration(ctx)
+	if configErr != nil {
+		report.State = "inventory_unavailable"
+		report.BackendState = "stale"
+		for i, r := range report.Results {
+			report.Results[i] = unknown(r.ID, r.Name, "inventory_unavailable")
+		}
+		return report
+	}
+	report.IntervalSeconds = int(cfg.Interval / time.Second)
+	report.TimeoutMS = cfg.Timeout.Milliseconds()
+	report.Concurrency = cfg.Concurrency
+	report.ExpectedDNSConfigured = len(cfg.ExpectedProxyIPs) > 0
 	targets, err := s.source.Targets(ctx)
 	if err != nil {
 		report.State = "inventory_unavailable"
@@ -107,7 +124,7 @@ func (s *Service) Snapshot(ctx context.Context) Report {
 	}
 	for _, t := range targets {
 		r, ok := previous[t.ID]
-		if !ok || r.fingerprint != fingerprint(t) || (!r.CheckedAt.IsZero() && time.Since(r.CheckedAt) > 2*s.cfg.Interval) {
+		if !ok || previousConfiguration != configurationKey(cfg) || r.fingerprint != fingerprint(t) || (!r.CheckedAt.IsZero() && time.Since(r.CheckedAt) > 2*cfg.Interval) {
 			report.BackendState = "stale"
 			r = unknown(t.ID, t.Name, "pending")
 		} else {
@@ -139,7 +156,11 @@ func (s *Service) Run(ctx context.Context, id string) error {
 		s.nextManual = time.Now().Add(5 * time.Second)
 		s.mu.Unlock()
 	}
-	budget := s.cfg.Interval
+	cfg, err := s.currentConfiguration(ctx)
+	if err != nil {
+		return err
+	}
+	budget := cfg.Interval
 	if budget > 30*time.Second {
 		budget = 30 * time.Second
 	}
@@ -185,7 +206,7 @@ func (s *Service) Run(ctx context.Context, id string) error {
 			return ErrNotFound
 		}
 	}
-	report := s.emptyReport()
+	report := s.emptyReportFor(cfg)
 	report.State = "complete"
 	report.BackendState = "unavailable"
 	report.ObservationSource = "unavailable"
@@ -195,7 +216,7 @@ func (s *Service) Run(ctx context.Context, id string) error {
 	}
 	observed := router.ObservedRoutes{}
 	if s.routes != nil {
-		observationTimeout := s.cfg.Timeout
+		observationTimeout := cfg.Timeout
 		if observationTimeout > 2*time.Second {
 			observationTimeout = 2 * time.Second
 		}
@@ -234,13 +255,13 @@ func (s *Service) Run(ctx context.Context, id string) error {
 	report.Results = make([]Result, len(targets))
 	jobs := make(chan int)
 	var workers sync.WaitGroup
-	for w := 0; w < s.cfg.Concurrency; w++ {
+	for w := 0; w < cfg.Concurrency; w++ {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
 			for i := range jobs {
 				t := targets[i]
-				r := s.check(ctx, t)
+				r := s.check(ctx, t, cfg)
 				r.RouteState = routeState(t, observed, report.BackendState != "unavailable")
 				report.Results[i] = r
 			}
@@ -263,6 +284,9 @@ func (s *Service) Run(ctx context.Context, id string) error {
 	s.mu.Lock()
 	if id != "" {
 		old := s.report
+		if old.configurationKey != configurationKey(cfg) {
+			old = s.emptyReportFor(cfg)
+		}
 		kept := make([]Result, 0, len(old.Results))
 		for _, r := range old.Results {
 			if validIDs[r.ID] {
@@ -296,12 +320,18 @@ func (s *Service) Run(ctx context.Context, id string) error {
 func (s *Service) Serve(ctx context.Context) error {
 	for {
 		_ = s.Run(ctx, "")
-		timer := time.NewTimer(s.cfg.Interval)
+		cfg, err := s.currentConfiguration(ctx)
+		if err != nil {
+			cfg = s.cfg
+		}
+		timer := time.NewTimer(cfg.Interval)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return nil
 		case <-timer.C:
+		case <-s.wake:
+			timer.Stop()
 		}
 	}
 }
@@ -331,4 +361,25 @@ func sameHost(a, b string) bool {
 		return left.Unmap() == right.Unmap()
 	}
 	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}
+
+func configurationKey(cfg Config) string {
+	raw, _ := json.Marshal(cfg)
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+func (s *Service) WithConfigurationSource(provider func(context.Context) (Config, error)) *Service {
+	s.provider = provider
+	return s
+}
+func (s *Service) currentConfiguration(ctx context.Context) (Config, error) {
+	if s.provider != nil {
+		return s.provider(ctx)
+	}
+	return s.cfg, nil
+}
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 }

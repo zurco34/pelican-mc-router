@@ -123,3 +123,6 @@ func SameDestination(aHost string, aPort int, bHost string, bPort int) bool {
 	}
 	return net.JoinHostPort(normalize(aHost), strconv.Itoa(aPort)) == net.JoinHostPort(normalize(bHost), strconv.Itoa(bPort))
 }
+
+// ValidDestinationHost checks syntax without making a network request.
+func ValidDestinationHost(host string) bool { return validDestinationHost(host) }
