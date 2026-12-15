@@ -14,6 +14,8 @@ const (
 	ActionReconcile
 	ActionServerChange
 	ActionServerPreview
+	ActionDiagnose
+
 	actionCount
 )
 

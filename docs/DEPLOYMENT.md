@@ -667,3 +667,16 @@ can restore a compatible cached route plan. Readiness remains degraded and
 Docker liveness continues to use `/health`. Back up before migration 0010.
 Rollback requires the pre-upgrade database and previous image together.
 See [discovery operations](DISCOVERY.md) for the restoration scope and limits.
+
+## v1.5.0 monitoring candidate
+
+Configure the `PELICAN_MC_ROUTER_MONITORING_*` settings in `.env.example` before
+recreating a test deployment. Empty monitoring CIDRs leave network probes
+unknown; desired-domain DNS queries still run. The existing manual policy
+continues to authorize manual destinations. Expected literal proxy IPs and
+the public proxy port enable meaningful DNS/SRV comparison.
+
+No schema migration or extra container is required. Existing hardened container
+settings remain in effect. Configuration changes require restart. Monitoring
+never removes offline routes or changes readiness. Review [Diagnostics](DIAGNOSTICS.md)
+for bounds, interpretation, privacy and rollback.

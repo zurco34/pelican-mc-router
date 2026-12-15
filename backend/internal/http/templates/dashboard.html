@@ -54,6 +54,7 @@
         <a href="/dashboard/discovery" aria-label="Discovery" {{if eq .Page "discovery"}}aria-current="page"{{end}}>
           {{template "icon" "search"}}<span>Discovery</span>
         </a>
+        <a href="/dashboard/diagnostics" aria-label="Diagnostics" {{if eq .Page "diagnostics"}}aria-current="page"{{end}}>{{template "icon" "monitor"}}<span>Diagnostics</span></a>
       </nav>
       {{if not .StatusUnavailable}}
         <div class="build">
@@ -65,7 +66,9 @@
     <main id="main" tabindex="-1">
       {{if .StatusUnavailable}}
         <section class="card empty"><h1>Service error: dashboard status unavailable</h1><p>Try reloading this page in a moment.</p></section>
-      {{else if eq .Page "discovery"}}
+      {{else if eq .Page "diagnostics"}}
+ {{template "diagnostics" .}}
+ {{else if eq .Page "discovery"}}
         {{template "discovery" .}}
       {{else if eq .Page "overview"}}
         {{template "overview" .}}
@@ -79,7 +82,7 @@
 </body>
 </html>
 
-{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
+{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "diagnostics"}}Diagnostics{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
 
 {{define "time"}}{{if validTime .}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Never{{end}}{{end}}
 

@@ -41,7 +41,7 @@ source /tmp/pmr-browser/bin/activate
 python -m pip install playwright==1.56.0
 python -m playwright install --only-shell chromium
 cd backend
-GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers)Browser$' ./internal/http
+GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics)Browser$' ./internal/http
 ```
 
 Set `DASHBOARD_SCREENSHOTS` to an absolute output directory before the test
@@ -116,3 +116,20 @@ backend routes during a panel outage. The application lifecycle test starts
 the real service with a saved inventory and an unavailable panel, verifies
 liveness and degraded readiness, then verifies recovery after connectivity
 returns. Snapshot tests reject other deployments and configuration revisions.
+
+## v1.5.0 diagnostics
+
+The Diagnostics browser workflow connects the real probe engine to disposable
+loopback Java, invalid-status and closed-port fixtures and the Infrared adapter.
+It verifies three states, search/filter, operator CSRF and cooldown, viewer
+restrictions, aggregate export, 320/390px layouts and optional axe checks. It
+asserts that offline routes remain unchanged. `DIAGNOSTICS_SCREENSHOTS` captures
+light/dark pages. The loopback policy exists only in the browser test fixture;
+production uses the restricted destination policy.
+
+Unit tests cover frame/VarInt bounds, malformed status, authorization pinning,
+manual hostname rechecks, unsafe addresses, cancellation, worker limits, stale
+result invalidation, concurrent reads, extra owned routes, DNS/SRV comparison,
+backend read failures, busy locks, file symlinks, export sanitization and
+low-cardinality labels. HTTP tests validate actual responses against OpenAPI.
+App tests prove monitoring reads cached discovery and leaves desired routes intact.

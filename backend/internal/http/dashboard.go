@@ -11,18 +11,21 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 )
 
 type dashboardPageModel struct {
-	Discovery          discovery.Report
-	DiscoverySettings  discovery.Settings
-	Page               string
-	ManageServers      bool
-	HistoryUnavailable bool
-	StatusUnavailable  bool
-	Inventory          dashboard.InventoryView
-	Selected           *dashboard.ServerView
+	Monitoring                      monitoring.Report
+	MonitorUnavailable, CanDiagnose bool
+	Discovery                       discovery.Report
+	DiscoverySettings               discovery.Settings
+	Page                            string
+	ManageServers                   bool
+	HistoryUnavailable              bool
+	StatusUnavailable               bool
+	Inventory                       dashboard.InventoryView
+	Selected                        *dashboard.ServerView
 	dashboard.Snapshot
 	ManualReconciliationEnabled bool
 	Events                      []operationalhistory.Event
