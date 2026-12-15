@@ -102,7 +102,7 @@ func (s *Service) PlanFor(ctx context.Context, servers []models.MinecraftServer)
 		}
 		for _, policy := range stored {
 			policies[policy.ServerUUID] = policy
-			plan.Excluded[policy.ServerUUID] = policy.Excluded
+			plan.Excluded[policy.ServerUUID] = policy.Excluded || (policy.Configuration != nil && policy.Configuration.Disabled)
 		}
 	}
 	routes, err := s.planner.Plan(servers, policies)

@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 func listAll[T any](
 	ctx context.Context,
 	client *Client,
 	path string,
+	includes ...string,
 ) ([]T, error) {
 	const firstPage = 1
 
@@ -24,6 +26,7 @@ func listAll[T any](
 			client,
 			path,
 			page,
+			includes,
 		)
 		if err != nil {
 			return nil, fmt.Errorf(
@@ -55,9 +58,13 @@ func listPage[T any](
 	client *Client,
 	path string,
 	page int,
+	includes []string,
 ) (*ListResponse[T], error) {
 	query := url.Values{}
 	query.Set("page", strconv.Itoa(page))
+	if len(includes) > 0 {
+		query.Set("include", strings.Join(includes, ","))
+	}
 
 	endpoint := path + "?" + query.Encode()
 

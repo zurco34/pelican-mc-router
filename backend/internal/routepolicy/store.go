@@ -3,8 +3,10 @@ package routepolicy
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -29,19 +31,22 @@ func (s *Store) Create(ctx context.Context, policy Policy) (Policy, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO route_policies (server_uuid, primary_hostname, excluded)
-		VALUES (?, ?, ?)
-	`, policy.ServerUUID, nullableString(policy.PrimaryHostname), policy.Excluded); err != nil {
+		INSERT INTO route_policies (server_uuid, primary_hostname, excluded, server_configuration)
+		VALUES (?, ?, ?, ?)
+	`, policy.ServerUUID, nullableString(policy.PrimaryHostname), policy.Excluded, encodeConfiguration(policy.Configuration)); err != nil {
 		return Policy{}, fmt.Errorf("insert route policy: %w", err)
 	}
 	if err := replaceAliases(ctx, tx, policy.ServerUUID, policy.Aliases); err != nil {
 		return Policy{}, err
 	}
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM route_policies WHERE server_uuid=?`, policy.ServerUUID).Scan(&policy.Revision); err != nil {
+		return Policy{}, fmt.Errorf("read created policy revision: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return Policy{}, fmt.Errorf("commit route policy create: %w", err)
 	}
 
-	return s.Get(ctx, policy.ServerUUID)
+	return normalizedPolicy(policy), nil
 }
 
 func (s *Store) Get(ctx context.Context, serverUUID string) (Policy, error) {
@@ -50,9 +55,9 @@ func (s *Store) Get(ctx context.Context, serverUUID string) (Policy, error) {
 	}
 
 	var policy Policy
-	var primaryHostname sql.NullString
+	var primaryHostname, configuration sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT server_uuid, primary_hostname, excluded, revision
+		SELECT server_uuid, primary_hostname, excluded, revision, server_configuration
 		FROM route_policies
 		WHERE server_uuid = ?
 	`, serverUUID).Scan(
@@ -60,12 +65,16 @@ func (s *Store) Get(ctx context.Context, serverUUID string) (Policy, error) {
 		&primaryHostname,
 		&policy.Excluded,
 		&policy.Revision,
+		&configuration,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Policy{}, ErrNotFound
 	}
 	if err != nil {
 		return Policy{}, fmt.Errorf("get route policy: %w", err)
+	}
+	if err := decodeConfiguration(configuration, &policy); err != nil {
+		return Policy{}, err
 	}
 	if primaryHostname.Valid {
 		policy.PrimaryHostname = primaryHostname.String
@@ -81,36 +90,33 @@ func (s *Store) Get(ctx context.Context, serverUUID string) (Policy, error) {
 
 func (s *Store) List(ctx context.Context) ([]Policy, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT server_uuid, primary_hostname, excluded, revision
-		FROM route_policies
-		ORDER BY server_uuid
+		SELECT p.server_uuid, p.primary_hostname, p.excluded, p.revision, p.server_configuration, a.hostname
+		FROM route_policies p LEFT JOIN route_policy_aliases a USING (server_uuid)
+		ORDER BY p.server_uuid, a.hostname
 	`)
 	if err != nil {
 		return nil, fmt.Errorf("list route policies: %w", err)
 	}
 	defer rows.Close()
-
 	policies := make([]Policy, 0)
 	for rows.Next() {
 		var policy Policy
-		var primaryHostname sql.NullString
-		if err := rows.Scan(
-			&policy.ServerUUID,
-			&primaryHostname,
-			&policy.Excluded,
-			&policy.Revision,
-		); err != nil {
+		var primary, configuration, alias sql.NullString
+		if err := rows.Scan(&policy.ServerUUID, &primary, &policy.Excluded, &policy.Revision, &configuration, &alias); err != nil {
 			return nil, fmt.Errorf("scan route policy: %w", err)
 		}
-		if primaryHostname.Valid {
-			policy.PrimaryHostname = primaryHostname.String
+		if len(policies) == 0 || policies[len(policies)-1].ServerUUID != policy.ServerUUID {
+			policy.PrimaryHostname = primary.String
+			policy.Aliases = []string{}
+			if err := decodeConfiguration(configuration, &policy); err != nil {
+				return nil, err
+			}
+			policies = append(policies, policy)
 		}
-		aliases, err := s.aliases(ctx, policy.ServerUUID)
-		if err != nil {
-			return nil, err
+		if alias.Valid {
+			last := &policies[len(policies)-1]
+			last.Aliases = append(last.Aliases, alias.String)
 		}
-		policy.Aliases = aliases
-		policies = append(policies, policy)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate route policies: %w", err)
@@ -119,6 +125,14 @@ func (s *Store) List(ctx context.Context) ([]Policy, error) {
 }
 
 func (s *Store) Update(ctx context.Context, policy Policy, expectedRevision int64) (Policy, error) {
+	return s.update(ctx, policy, expectedRevision, false)
+}
+
+func (s *Store) UpdateServer(ctx context.Context, policy Policy, expectedRevision int64) (Policy, error) {
+	return s.update(ctx, policy, expectedRevision, true)
+}
+
+func (s *Store) update(ctx context.Context, policy Policy, expectedRevision int64, manageServer bool) (Policy, error) {
 	if err := validate(policy); err != nil {
 		return Policy{}, err
 	}
@@ -135,9 +149,9 @@ func (s *Store) Update(ctx context.Context, policy Policy, expectedRevision int6
 	result, err := tx.ExecContext(ctx, `
 		UPDATE route_policies
 		SET primary_hostname = ?, excluded = ?, revision = revision + 1,
-			updated_at = CURRENT_TIMESTAMP
-		WHERE server_uuid = ? AND revision = ?
-	`, nullableString(policy.PrimaryHostname), policy.Excluded, policy.ServerUUID, expectedRevision)
+			updated_at = CURRENT_TIMESTAMP, server_configuration = ?
+		WHERE server_uuid = ? AND revision = ? AND (? OR server_configuration IS NULL)
+	`, nullableString(policy.PrimaryHostname), policy.Excluded, encodeConfiguration(policy.Configuration), policy.ServerUUID, expectedRevision, manageServer)
 	if err != nil {
 		return Policy{}, fmt.Errorf("update route policy: %w", err)
 	}
@@ -162,10 +176,19 @@ func (s *Store) Update(ctx context.Context, policy Policy, expectedRevision int6
 		return Policy{}, fmt.Errorf("commit route policy update: %w", err)
 	}
 
-	return s.Get(ctx, policy.ServerUUID)
+	policy.Revision = expectedRevision + 1
+	return normalizedPolicy(policy), nil
 }
 
 func (s *Store) Delete(ctx context.Context, serverUUID string, expectedRevision int64) error {
+	return s.delete(ctx, serverUUID, expectedRevision, false)
+}
+
+func (s *Store) DeleteServer(ctx context.Context, serverUUID string, expectedRevision int64) error {
+	return s.delete(ctx, serverUUID, expectedRevision, true)
+}
+
+func (s *Store) delete(ctx context.Context, serverUUID string, expectedRevision int64, manageServer bool) error {
 	if strings.TrimSpace(serverUUID) == "" || expectedRevision <= 0 {
 		return fmt.Errorf("delete route policy: %w", ErrInvalid)
 	}
@@ -177,16 +200,17 @@ func (s *Store) Delete(ctx context.Context, serverUUID string, expectedRevision 
 	defer func() { _ = tx.Rollback() }()
 
 	var revision int64
+	var configuration sql.NullString
 	err = tx.QueryRowContext(ctx, `
-		SELECT revision FROM route_policies WHERE server_uuid = ?
-	`, serverUUID).Scan(&revision)
+		SELECT revision, server_configuration FROM route_policies WHERE server_uuid = ?
+	`, serverUUID).Scan(&revision, &configuration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("get route policy for delete: %w", err)
 	}
-	if revision != expectedRevision {
+	if revision != expectedRevision || (configuration.Valid && !manageServer) {
 		return ErrConflict
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -282,4 +306,29 @@ func nullableString(value string) any {
 		return nil
 	}
 	return value
+}
+
+func encodeConfiguration(configuration *ServerConfiguration) any {
+	if configuration == nil {
+		return nil
+	}
+	// All fields have fixed JSON encodings.
+	data, _ := json.Marshal(configuration)
+	return string(data)
+}
+
+func decodeConfiguration(data sql.NullString, policy *Policy) error {
+	if data.Valid {
+		policy.Configuration = &ServerConfiguration{}
+		if err := json.Unmarshal([]byte(data.String), policy.Configuration); err != nil {
+			return errors.New("decode persisted server configuration")
+		}
+	}
+	return nil
+}
+
+func normalizedPolicy(policy Policy) Policy {
+	policy.Aliases = append([]string{}, policy.Aliases...)
+	slices.Sort(policy.Aliases)
+	return policy
 }

@@ -19,8 +19,11 @@ type Pagination struct {
 }
 
 type ServerResource struct {
-	Object     string           `json:"object"`
-	Attributes ServerAttributes `json:"attributes"`
+	Object        string           `json:"object"`
+	Attributes    ServerAttributes `json:"attributes"`
+	Relationships struct {
+		Allocations ListResponse[AllocationResource] `json:"allocations"`
+	} `json:"relationships"`
 }
 
 type ServerAttributes struct {

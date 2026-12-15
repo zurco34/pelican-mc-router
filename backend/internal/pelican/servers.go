@@ -9,3 +9,8 @@ func (c *Client) ListServers(
 ) ([]ServerResource, error) {
 	return listAll[ServerResource](ctx, c, "/servers")
 }
+
+// ListServersWithAllocations includes the panel's server-specific assignments.
+func (c *Client) ListServersWithAllocations(ctx context.Context) ([]ServerResource, error) {
+	return listAll[ServerResource](ctx, c, "/servers", "allocations")
+}

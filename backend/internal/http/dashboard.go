@@ -15,6 +15,7 @@ import (
 
 type dashboardPageModel struct {
 	Page               string
+	ManageServers      bool
 	HistoryUnavailable bool
 	StatusUnavailable  bool
 	Inventory          dashboard.InventoryView

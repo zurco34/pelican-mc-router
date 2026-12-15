@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -564,7 +565,7 @@ func TestControllerReconcilePreservesUnmanagedYAMLConfiguration(
 
 	directory := t.TempDir()
 	unmanagedPath := filepath.Join(directory, "manual-proxy.yml")
-	unmanaged := []byte("manually managed configuration\n")
+	unmanaged := []byte("domains: [foreign.example.test]\naddresses: [192.0.2.45:25565]\n")
 
 	if err := os.WriteFile(unmanagedPath, unmanaged, 0o644); err != nil {
 		t.Fatalf("write unmanaged proxy configuration: %v", err)
@@ -664,5 +665,36 @@ func TestControllerReconcileChangesReportsActualFilesystemChanges(
 
 	if !changed {
 		t.Fatal("updated ReconcileChanges() changed = false, want true")
+	}
+}
+
+func TestManagedAliasesAndForeignWildcardPreflight(t *testing.T) {
+	dir := t.TempDir()
+	controller, err := NewController(Config{Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := router.Route{ServerID: "manual-id", Hostname: "play.example.test", Backend: router.Backend{Host: "192.0.2.4", Port: 25565}}
+	alias := route
+	alias.Hostname = "alias.example.test"
+	if err := controller.Reconcile(t.Context(), []router.Route{route, alias}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "pelican-mc-router-manual-id.yml")
+	before, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(before), "alias.example.test") {
+		t.Fatal("alias missing from grouped proxy file")
+	}
+	foreign := filepath.Join(dir, "unrelated.yml")
+	if err := os.WriteFile(foreign, []byte("domains: ['*.other.test']\naddresses: [192.0.2.17:25565]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	alias.Hostname = "duplicate.other.test"
+	if err := controller.Reconcile(t.Context(), []router.Route{route, alias}); !errors.Is(err, router.ErrUnownedRoute) {
+		t.Fatal("wildcard ownership collision was accepted")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("configuration changed after rejected alias")
 	}
 }

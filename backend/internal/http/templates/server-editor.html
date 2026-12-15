@@ -1,0 +1,41 @@
+{{define "server-editor"}}
+<dialog id="server-editor" aria-labelledby="server-editor-title">
+  <div class="card-heading">
+    <h2 id="server-editor-title">Server configuration</h2>
+    <button type="button" id="close-server-editor">Close</button>
+  </div>
+  <form id="server-form">
+    <fieldset disabled>
+      <label>Configuration mode
+        <select name="mode">
+          <option value="manual">Manual server</option>
+          <option value="override">Pelican server with overrides</option>
+          <option value="automatic">Reset Pelican server to automatic</option>
+          <option value="delete">Delete manual server</option>
+        </select>
+      </label>
+      <label>Saved configuration
+        <select id="saved-server-configurations"><option value="">Choose a saved configuration</option></select>
+      </label>
+      <label>Server UUID <input name="id" maxlength="128" autocomplete="off"></label>
+      <label data-mode="manual">Server name <input name="name" maxlength="120"></label>
+      <label data-mode="manual override">Backend IP or hostname <input name="backend_host" maxlength="253"></label>
+      <label data-mode="manual override">Backend port <input type="number" name="backend_port" min="1" max="65535"></label>
+      <label data-mode="override">Assigned allocation ID <input type="number" name="allocation_id" min="1"></label>
+      <label data-mode="manual override">Primary domain <input name="primary_hostname" maxlength="253"></label>
+      <label data-mode="manual override">Aliases, one per line <textarea name="aliases" rows="3"></textarea></label>
+      <label data-mode="override" class="check"><input type="checkbox" name="force_minecraft"> Force Minecraft classification</label>
+      <label data-mode="manual override" class="check"><input type="checkbox" name="disabled"> Disable routing for this server</label>
+      <p id="server-editor-help" class="muted"></p>
+      <div class="toolbar"><button type="submit" value="preview">Preview routes</button>
+        <button class="primary" type="submit" value="apply" id="apply-server-change" disabled>Apply changes</button>
+      </div>
+    </fieldset>
+    <p id="server-editor-result" role="status"></p>
+    <details id="server-preview" hidden>
+      <summary>Desired routes after this change</summary>
+      <ul id="server-preview-routes"></ul>
+    </details>
+  </form>
+</dialog>
+{{end}}

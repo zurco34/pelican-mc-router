@@ -67,6 +67,10 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 		}
 		model := dashboardPageModel{Snapshot: snapshot, Page: page, Inventory: s.inventoryView(ctx)}
 		status := http.StatusOK
+		if page == "servers" || page == "details" {
+			model.ManageServers = s.managedServers != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil &&
+				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
+		}
 		switch page {
 		case "overview":
 			model.ManualReconciliationEnabled = s.dashboardRefresh != nil && s.dashboardAuth != nil &&

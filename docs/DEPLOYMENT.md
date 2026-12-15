@@ -643,3 +643,13 @@ docker compose up --detach --no-build
 
 Retain the named volume and do not use `--volumes`. Do not assume an older image
 can open a newer schema; restore an offline backup instead when required.
+
+
+## v1.3.0 server management candidate
+
+Configure the new manual CIDR and DNS suffix settings in the environment
+example before registering arbitrary destinations. Both settings require a
+restart. Keep the database volume to retain manual configurations and
+mc-router ownership. Review existing backend routes before attempting to
+change their destinations. See [manual management and upgrade recovery](MANUAL-SERVERS.md)
+for legacy ownership adoption, permission requirements and rollback.

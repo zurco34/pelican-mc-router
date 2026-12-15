@@ -61,6 +61,8 @@ type RefreshTask struct {
 	recorder            ReconciliationEventRecorder
 	secretResolver      SecretResolver
 	policySource        router.PolicySource
+	destinations        discovery.DestinationResolver
+	publishedRoutes     []router.Route
 }
 
 func (r *RefreshTask) WithPolicySource(source router.PolicySource) *RefreshTask {
@@ -121,29 +123,33 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		return fmt.Errorf("build runtime services: %w", err)
 	}
 	if routingService == nil {
+		r.publishedRoutes = nil
 		r.manager.Set(nil, nil)
 		r.tracker.CompleteNotConfigured()
 		r.observe()
 		r.record(ctx)
 		return nil
 	}
-	if _, productionSynchronizer := r.synchronizer.(*router.Synchronizer); productionSynchronizer {
-		inventory, ok := discoveryService.(*Inventory)
-		if !ok {
-			return fmt.Errorf("refresh inventory: inventory service is unavailable")
-		}
-		if err := inventory.Refresh(ctx); err != nil {
-			r.tracker.CompleteRuntimeBuildFailure()
-			r.observe()
-			r.record(ctx)
-			return fmt.Errorf("refresh inventory: %w", err)
-		}
+	source, desired, err := r.prepareRoutes(ctx, discoveryService, routingService)
+	if err != nil {
+		r.tracker.CompleteRuntimeBuildFailure()
+		r.observe()
+		r.record(ctx)
+		return fmt.Errorf("prepare route inventory: %w", err)
 	}
 
 	result := router.ReconciliationResult{}
 	if r.synchronizer != nil {
-		result, err = synchronizeRoutes(ctx, r.synchronizer, routingService)
+		result, err = synchronizeRoutes(ctx, r.synchronizer, source)
 		if err != nil {
+			if _, production := r.synchronizer.(*router.Synchronizer); production && r.manager.Routing() != nil && !errors.Is(err, router.ErrUnownedRoute) {
+				cleanup, cancel := context.WithTimeout(context.Background(), activationCompensationTimeout)
+				_, restoreErr := synchronizeRoutes(cleanup, r.synchronizer, fixedRoutes(r.publishedRoutes))
+				cancel()
+				if restoreErr != nil {
+					err = errors.Join(err, fmt.Errorf("restore published routes: %w", restoreErr))
+				}
+			}
 			r.tracker.CompleteRouteSynchronizationFailure(result)
 			r.observe()
 			r.record(ctx)
@@ -154,6 +160,7 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		}
 	}
 
+	r.publishedRoutes = desired
 	r.manager.Set(
 		discoveryService,
 		routingService,
@@ -219,14 +226,12 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 	if err != nil {
 		return router.ReconciliationResult{}, fmt.Errorf("build candidate runtime services: %w", err)
 	}
-	if _, productionSynchronizer := r.synchronizer.(*router.Synchronizer); productionSynchronizer {
-		inventory, ok := discoveryService.(*Inventory)
-		if !ok {
-			return router.ReconciliationResult{}, fmt.Errorf("prepare inventory: inventory service is unavailable")
-		}
-		if err := inventory.Refresh(ctx); err != nil {
-			return router.ReconciliationResult{}, fmt.Errorf("prepare inventory: %w", err)
-		}
+	source, desired, err := r.prepareRoutes(ctx, discoveryService, routingService)
+	if err != nil {
+		return router.ReconciliationResult{}, fmt.Errorf("prepare candidate routes: %w", err)
+	}
+	if _, production := r.synchronizer.(*router.Synchronizer); production && previous != nil {
+		previous = fixedRoutes(r.publishedRoutes)
 	}
 	synchronizationAttempted := false
 	compensate := func(primary error) error {
@@ -237,10 +242,12 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 		// A candidate synchronization can partially mutate a backend even when it
 		// returns an error. Keep the activation owner lock while restoring the
 		// previous desired state (or the empty managed set for fresh setup).
+		cleanup, cancel := context.WithTimeout(context.Background(), activationCompensationTimeout)
+		defer cancel()
 		restore := previous
 		if restore == nil {
 			var restoreErr error
-			restore, restoreErr = r.previousRoutingService()
+			restore, restoreErr = r.previousRoutingService(cleanup)
 			if restoreErr != nil {
 				return errors.Join(primary, fmt.Errorf("build compensation runtime: %w", restoreErr))
 			}
@@ -249,8 +256,6 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 			restore = emptyRouteSource{}
 		}
 
-		cleanup, cancel := context.WithTimeout(context.Background(), activationCompensationTimeout)
-		defer cancel()
 		if _, err := synchronizeRoutes(cleanup, r.synchronizer, restore); err != nil {
 			return errors.Join(primary, fmt.Errorf("compensate candidate activation: %w", err))
 		}
@@ -258,7 +263,7 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 	}
 	if r.synchronizer != nil {
 		synchronizationAttempted = true
-		result, err := synchronizeRoutes(ctx, r.synchronizer, routingService)
+		result, err := synchronizeRoutes(ctx, r.synchronizer, source)
 		if err != nil {
 			return result, compensate(fmt.Errorf("synchronize candidate routes: %w", err))
 		}
@@ -268,6 +273,7 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 		if err := persist(); err != nil {
 			return result, compensate(fmt.Errorf("persist candidate activation: %w", err))
 		}
+		r.publishedRoutes = desired
 		r.manager.Set(discoveryService, routingService)
 		return result, nil
 	}
@@ -283,7 +289,7 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 
 // previousRoutingService reconstructs a durable active runtime only when a
 // prior configured state exists. It deliberately does not publish the result.
-func (r *RefreshTask) previousRoutingService() (RoutingService, error) {
+func (r *RefreshTask) previousRoutingService(ctx context.Context) (RoutingService, error) {
 	configured, err := r.store.IsSetupComplete()
 	if err != nil {
 		return nil, fmt.Errorf("determine previous setup status: %w", err)
@@ -295,11 +301,15 @@ func (r *RefreshTask) previousRoutingService() (RoutingService, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load previous settings: %w", err)
 	}
-	_, routingService, err := r.buildRuntimeServicesFor(value)
+	discoveryService, routingService, err := r.buildRuntimeServicesFor(value)
 	if err != nil {
 		return nil, fmt.Errorf("build previous runtime services: %w", err)
 	}
-	return routingService, nil
+	source, _, err := r.prepareRoutes(ctx, discoveryService, routingService)
+	if err != nil {
+		return nil, fmt.Errorf("prepare compensation routes: %w", err)
+	}
+	return source, nil
 }
 
 type emptyRouteSource struct{}
@@ -391,6 +401,10 @@ func (r *RefreshTask) buildRuntimeServices() (
 }
 
 func (r *RefreshTask) buildRuntimeServicesFor(runtimeSettings settings.Settings) (DiscoveryService, RoutingService, error) {
+	return r.buildRuntimeWithPolicy(runtimeSettings, r.policySource)
+}
+
+func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, policies router.PolicySource) (DiscoveryService, RoutingService, error) {
 	if runtimeSettings.PelicanSecretName != "" {
 		if r.secretResolver == nil {
 			return nil, nil, fmt.Errorf("resolve Pelican credential: secret resolver is unavailable")
@@ -418,16 +432,15 @@ func (r *RefreshTask) buildRuntimeServicesFor(runtimeSettings settings.Settings)
 
 	discoveryService := discovery.New(
 		pelicanClient,
-		discovery.WithWildcardBackendHost(
-			r.wildcardBackendHost,
-		),
+		discovery.WithWildcardBackendHost(r.wildcardBackendHost),
+		discovery.WithServerConfiguration(policies, r.destinations),
 	)
 
 	inventory := NewInventory(discoveryService)
 	routingService, err := router.New(
 		inventory,
 		runtimeSettings.RouterDomain,
-		router.WithPolicySource(r.policySource),
+		router.WithPolicySource(policies),
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf(
@@ -437,4 +450,18 @@ func (r *RefreshTask) buildRuntimeServicesFor(runtimeSettings settings.Settings)
 	}
 
 	return inventory, routingService, nil
+}
+
+// Prepare the exact snapshot used by production synchronization so
+// compensation can restore the last published plan even after policy edits.
+func (r *RefreshTask) prepareRoutes(ctx context.Context, discovery DiscoveryService, routing RoutingService) (RoutingService, []router.Route, error) {
+	if _, production := r.synchronizer.(*router.Synchronizer); !production {
+		return routing, nil, nil
+	}
+	inventory := discovery.(*Inventory)
+	if err := inventory.Refresh(ctx); err != nil {
+		return nil, nil, err
+	}
+	routes, err := routing.Routes(ctx)
+	return fixedRoutes(routes), routes, err
 }

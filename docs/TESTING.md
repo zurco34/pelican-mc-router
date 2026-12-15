@@ -41,7 +41,7 @@ source /tmp/pmr-browser/bin/activate
 python -m pip install playwright==1.56.0
 python -m playwright install --only-shell chromium
 cd backend
-GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^TestDashboardBrowser$' ./internal/http
+GOTOOLCHAIN=go1.26.12 go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers)Browser$' ./internal/http
 ```
 
 Set `DASHBOARD_SCREENSHOTS` to an absolute output directory before the test
@@ -94,3 +94,12 @@ Compare the cached response including its timestamp. Load all four views
 and confirm that no requests reach the panel and the stale-data warning
 appears. Restore the test panel and reconcile again. Expect readiness 200
 and the warning to clear after reloading.
+
+
+The managed-server browser test uses SQLite, discovery and the Infrared adapter
+to register, override, preview, disable, delete and reset servers through the
+production HTTP handlers. Set `MANAGED_SERVER_SCREENSHOTS` to a local absolute
+directory to capture the editor. The runtime tests exercise both backend
+adapters across database reopening, alternative allocation checks, concurrent
+refresh and revision conflicts. Ownership tests cover foreign mappings,
+uncertain writes and file wildcard collisions.

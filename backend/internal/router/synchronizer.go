@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrUnownedRoute            = errors.New("desired route conflicts with a route owned outside this application")
 	ErrRouteControllerRequired = errors.New(
 		"router: route controller is required",
 	)
@@ -93,4 +94,15 @@ func (s *Synchronizer) SyncWithResult(
 	}
 
 	return ReconciliationResult{Desired: len(routes)}, nil
+}
+
+// ValidateTransition performs an optional ownership preflight used by operator
+// previews and changes. Adapters also check ownership immediately before writes.
+func (s *Synchronizer) ValidateTransition(ctx context.Context, before, after []Route) error {
+	if validator, ok := s.controller.(interface {
+		ValidateTransition(context.Context, []Route, []Route) error
+	}); ok {
+		return validator.ValidateTransition(ctx, before, after)
+	}
+	return nil
 }

@@ -29,6 +29,11 @@ type proxyConfig struct {
 }
 
 func Render(route router.Route) ([]byte, error) {
+	return renderRoutes([]router.Route{route})
+}
+
+func renderRoutes(routes []router.Route) ([]byte, error) {
+	route := routes[0]
 	hostname := strings.TrimSpace(route.Hostname)
 	if hostname == "" {
 		return nil, errEmptyHostname
@@ -53,6 +58,17 @@ func Render(route router.Route) ([]byte, error) {
 				strconv.Itoa(route.Backend.Port),
 			),
 		},
+	}
+
+	for _, alias := range routes[1:] {
+		if alias.Backend != route.Backend {
+			return nil, errDuplicateServerID
+		}
+		name := strings.TrimSpace(alias.Hostname)
+		if name == "" {
+			return nil, errEmptyHostname
+		}
+		config.Domains = append(config.Domains, name)
 	}
 
 	data, err := yaml.Marshal(config)

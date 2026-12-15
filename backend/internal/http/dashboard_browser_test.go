@@ -14,8 +14,12 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
+	"github.com/zurco34/pelican-mc-router/internal/router/infrared"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
+	"github.com/zurco34/pelican-mc-router/internal/settings"
+	"github.com/zurco34/pelican-mc-router/internal/storage/sqlite"
 	"github.com/zurco34/pelican-mc-router/pkg/buildinfo"
 	"github.com/zurco34/pelican-mc-router/pkg/models"
 )
@@ -69,5 +73,73 @@ func TestDashboardBrowser(t *testing.T) {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("browser checks: %v", err)
+	}
+}
+
+type browserRuntimeSettings struct{ url string }
+
+func (s browserRuntimeSettings) IsSetupComplete() (bool, error) { return true, nil }
+func (s browserRuntimeSettings) Load() (settings.Settings, error) {
+	return settings.Settings{PelicanURL: s.url, PelicanAPIKey: "fixture-key", RouterDomain: "example.test"}, nil
+}
+
+func TestManagedServersBrowser(t *testing.T) {
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/servers":
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"uuid":"auto-uuid","name":"Automatic","node":1,"egg":1,"allocation":1}}]}`))
+		case "/eggs":
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"tags":["minecraft"]}}]}`))
+		case "/nodes/1/allocations":
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":1,"ip":"192.0.2.3","port":25565}}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer panel.Close()
+	db, err := sqlite.Open(sqlite.Config{Path: filepath.Join(t.TempDir(), "browser.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	policies := routepolicy.NewStore(db)
+	controller, err := infrared.NewController(infrared.Config{Directory: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync, err := router.NewSynchronizer(controller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := runtime.New()
+	tracker := runtime.NewReconciliationTracker()
+	refresh := runtime.NewRefreshTask(browserRuntimeSettings{panel.URL}, time.Second, "", manager, sync, tracker, nil).WithPolicySource(policies)
+	destinations, err := router.NewDestinationPolicy("192.0.2.0/24", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers := runtime.NewManagedServers(refresh, policies, destinations)
+	if err := refresh.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	setup := &fakeSetupService{completed: true}
+	serve := func(operator bool) *httptest.Server {
+		auth := fakeDashboardAuthorizer{}
+		if !operator {
+			auth.operatorErr = dashboardauth.ErrForbidden
+		}
+		return httptest.NewServer(NewServer(manager, setup, tracker, http.NotFoundHandler()).
+			WithManagementAuthorization(auth).WithDashboardAuthorization(auth).
+			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.3.0-dev"})).
+			WithManagedServers(servers, refresh).Router())
+	}
+	operator, viewer := serve(true), serve(false)
+	defer operator.Close()
+	defer viewer.Close()
+	cmd := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "managed_servers.py"), operator.URL, viewer.URL)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
 	}
 }

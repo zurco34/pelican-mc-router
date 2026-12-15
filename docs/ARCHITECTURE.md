@@ -339,3 +339,17 @@ request is needed to populate a page.
 
 See [ADR-0009](adr/ADR-0009-private-inventory-dashboard.md) for data exposure
 and [the design system](DESIGN-SYSTEM.md) for appearance and interaction.
+
+## Manual configuration
+
+Server configuration extends the UUID-keyed route policy with optional fields.
+Independent registrations use generated IDs. Discovery applies the explicit
+fields and assignment checks, then the existing planner validates primary
+domains and aliases. The runtime manager previews and applies candidates under
+the same lock as periodic refresh and settings activation. It publishes only
+after proxy synchronization and durable policy commit. The last published
+route set provides compensation during partial failures.
+
+[ADR-0010](adr/ADR-0010-manual-server-management.md) defines precedence,
+destination policy and backend ownership. [Manual management](MANUAL-SERVERS.md)
+covers the operational consequences and migrations.

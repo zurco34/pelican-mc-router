@@ -151,7 +151,7 @@ credentials, server identities, hostnames, or URLs. Example alert rules are in
 [`docs/prometheus-alerts.yml`](docs/prometheus-alerts.yml); keep labels
 low-cardinality and free of topology or error text.
 
-## Management interface (v1.2.0 candidate)
+## Management interface
 
 Open `/dashboard` through the authenticated management origin. The overview
 shows control-plane readiness, counts, recent activity and the last
@@ -176,7 +176,11 @@ reconciliation. Only an operator can use **Reconcile now**.
 
 See the [design and screenshots](docs/DESIGN-SYSTEM.md), [test instructions](docs/TESTING.md)
 and [milestone checklist](docs/milestones/v1.2.0-interface-overhaul.md).
-Manual configuration and monitoring remain on the [roadmap](docs/ROADMAP.md).
+Operators can register independent servers, correct Pelican destinations,
+manage aliases and reset overrides through the server editor. Preview checks
+the whole route plan before application. Configure destination allowlists
+before using manual addresses. See [manual management](docs/MANUAL-SERVERS.md).
+Monitoring remains on the [roadmap](docs/ROADMAP.md).
 
 ## Deployment
 

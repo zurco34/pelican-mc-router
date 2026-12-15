@@ -1,6 +1,7 @@
 package app
 
 import (
+	"database/sql"
 	"fmt"
 
 	"github.com/zurco34/pelican-mc-router/internal/retry"
@@ -12,6 +13,7 @@ import (
 
 func newRouteController(
 	cfg config.Config,
+	database ...*sql.DB,
 ) (router.RouteController, error) {
 	engine, err := router.ParseEngine(cfg.Router.Backend)
 	if err != nil {
@@ -40,10 +42,11 @@ func newRouteController(
 			)
 		}
 
-		controller, err := mcrouter.NewController(
-			client,
-			mcrouter.WithManagedDomain(cfg.Router.Domain),
-		)
+		options := []mcrouter.Option{mcrouter.WithManagedDomain(cfg.Router.Domain)}
+		if len(database) > 0 {
+			options = append(options, mcrouter.WithOwnership(mcrouter.NewOwnership(database[0], cfg.MCRouter.APIURL)))
+		}
+		controller, err := mcrouter.NewController(client, options...)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"create mc-router controller: %w",

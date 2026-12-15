@@ -272,3 +272,37 @@ func TestOpenAPIInventoryResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAPIManagedServerResponseSchemas(t *testing.T) {
+	document, err := openapi3.NewLoader().LoadFromFile(filepath.Join("..", "..", "..", "docs", "api", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]any{
+		"ServerConfigurations": map[string]any{"configurations": []any{
+			map[string]any{"id": "a", "revision": 1, "primary_hostname": "", "aliases": []any{}, "excluded": false, "configuration": nil},
+			map[string]any{"id": "manual-a", "revision": 2, "primary_hostname": "a.example.test", "aliases": []any{}, "excluded": false, "configuration": map[string]any{
+				"manual": true, "name": "Test", "backend_host": "192.0.2.8", "backend_port": 25565, "allocation_id": 0, "disabled": false, "force_minecraft": false,
+			}},
+		}},
+		"ServerChange": map[string]any{"id": "a", "revision": 0, "routes": []any{}},
+	} {
+		if err := document.Components.Schemas[name].Value.VisitJSON(body); err != nil {
+			t.Fatalf("response schema %s: %v", name, err)
+		}
+	}
+	for _, path := range []string{"/api/v1/server-configurations", "/api/v1/server-configurations/preview", "/api/v1/server-configurations/{serverUUID}", "/api/v1/server-configurations/{serverUUID}/preview"} {
+		item := document.Paths.Find(path)
+		for method, operation := range item.Operations() {
+			if operation.Security == nil || len(*operation.Security) != 1 {
+				t.Fatalf("missing authorization for %s %s", method, path)
+			}
+			if method == http.MethodGet {
+				continue
+			}
+			if len(operation.Parameters) != 1 || operation.Parameters[0].Value.Name != dashboardCSRFHeader || !operation.Parameters[0].Value.Required {
+				t.Fatal("mutation CSRF contract missing")
+			}
+		}
+	}
+}

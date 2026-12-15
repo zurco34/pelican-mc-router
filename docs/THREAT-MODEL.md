@@ -50,3 +50,29 @@ clipboard synchronization and proxy access logs can retain identifiers even
 with no-store. Restrict access on shared devices and redact detail paths in
 proxy and tracing systems. A desired route can differ from a running proxy
 after a policy change or failed refresh. The dashboard does not verify reachability.
+
+
+## Manual destinations and route ownership
+
+Manual configuration requires operator authorization, same-origin CSRF
+headers, action-class rate limits and revision checks. The refresh lock
+serializes policy and settings changes. Candidate discovery and planning
+precede proxy writes. Failed activation attempts bounded compensation and
+keeps durable policy as the source of truth.
+
+Deployment CIDRs authorize arbitrary destinations. DNS names also require
+explicit suffixes, all answers must pass the network policy and the chosen
+literal reaches the adapter. Rebinding therefore cannot substitute a new
+address between validation and proxy connection. Automatic discovery keeps
+its trusted Pelican allocation boundary. Review broad allowlists carefully.
+
+mc-router ownership intent is written before the private API mutation and
+survives uncertain replies. Foreign entries cannot be deleted or overwritten.
+The one-writer contract covers the journal and control API. Infrared reserves
+the managed prefix and checks foreign domains and wildcards before writes.
+External writers inside the same managed boundary are unsupported.
+
+An unavailable proxy may prevent compensation. Preserve database backups,
+inspect private backend state and retry reconciliation after restoring
+connectivity. Migrations and legacy route adoption are described in
+[manual management](MANUAL-SERVERS.md).

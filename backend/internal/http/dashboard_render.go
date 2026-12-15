@@ -31,7 +31,7 @@ func contentHash(source string) string {
 }
 
 func dashboardLayout() (*template.Template, string) {
-	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")
+	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")+asset("server-editor.js")
 	csp := "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
 		"form-action 'none'; connect-src 'self'; style-src " + contentHash(css) +
 		"; script-src " + contentHash(initJS) + " " + contentHash(js)

@@ -42,11 +42,14 @@ func (p *Planner) Plan(
 		if strings.TrimSpace(server.UUID) == "" {
 			return nil, fmt.Errorf("route server identity: %w", ErrInvalidRoutePlan)
 		}
-		if strings.TrimSpace(server.BackendIP) == "" || server.BackendPort <= 0 {
+		if strings.TrimSpace(server.BackendIP) == "" || server.BackendPort <= 0 || server.BackendPort > 65535 {
 			return nil, fmt.Errorf("route backend: %w", ErrInvalidRoutePlan)
 		}
 
 		policy, hasPolicy := policies[server.UUID]
+		if policy.Configuration != nil && policy.Configuration.Disabled {
+			continue
+		}
 		if hasPolicy && policy.ServerUUID != server.UUID {
 			return nil, fmt.Errorf("route policy identity: %w", ErrInvalidRoutePlan)
 		}
@@ -117,4 +120,27 @@ func isValidHostname(hostname string) bool {
 		}
 	}
 	return net.ParseIP(hostname) == nil
+}
+
+// ValidatePolicyNames checks configured names even while a server is disabled.
+func ValidatePolicyNames(primary string, aliases []string) error {
+	seen := make(map[string]struct{}, len(aliases)+1)
+	if primary != "" {
+		name := normalizeHostname(primary)
+		if !isValidHostname(name) {
+			return ErrInvalidRoutePlan
+		}
+		seen[name] = struct{}{}
+	}
+	for _, alias := range aliases {
+		name := normalizeHostname(alias)
+		if !isValidHostname(name) {
+			return ErrInvalidRoutePlan
+		}
+		if _, duplicate := seen[name]; duplicate {
+			return ErrInvalidRoutePlan
+		}
+		seen[name] = struct{}{}
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -59,6 +60,13 @@ func (c *Client) do(
 
 	resp, err := c.doRequest(ctx, method, req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			return fmt.Errorf("pelican: execute request: %w", urlErr.Err)
+		}
 		return fmt.Errorf("pelican: execute request: %w", err)
 	}
 	defer resp.Body.Close()

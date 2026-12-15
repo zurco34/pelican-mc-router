@@ -95,3 +95,14 @@ func (c *ReloadingController) Reconcile(
 
 	return nil
 }
+
+func (c *ReloadingController) ValidateTransition(ctx context.Context, before, after []router.Route) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if validator, ok := c.controller.(interface {
+		ValidateTransition(context.Context, []router.Route, []router.Route) error
+	}); ok {
+		return validator.ValidateTransition(ctx, before, after)
+	}
+	return nil
+}
