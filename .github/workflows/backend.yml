@@ -90,3 +90,24 @@ jobs:
           -trimpath
           -o "${RUNNER_TEMP}/pelican-mc-router"
           ./cmd/server
+
+  browser:
+    name: Dashboard browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Verify the embedded dashboard in Chromium
+        working-directory: backend
+        run: go test -tags=browser -count=1 -run '^TestDashboardBrowser$' ./internal/http
