@@ -114,6 +114,9 @@ func decodeConfiguration(w http.ResponseWriter, r *http.Request) (management.Cha
 		writeJSONError(w, 400, "invalid configuration document")
 		return change, false
 	}
+	if change.PelicanAPIKey != "" && !allowCredentialOrigin(w, r) {
+		return change, false
+	}
 	return change, true
 }
 func (s *Server) changeConfiguration(preview, bootstrap bool) http.HandlerFunc {

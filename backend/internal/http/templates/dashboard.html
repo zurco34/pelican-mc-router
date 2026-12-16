@@ -80,6 +80,7 @@
       {{end}}
     </aside>
     <main id="main" tabindex="-1">
+      <p class="notice" id="credential-context-note" hidden>Open this page over HTTPS or from a loopback address to enter credentials.</p>
       {{if and .Reconciliation.RecoveryRequired (not .Reconciliation.InProgress)}}
         <p class="notice" role="alert"><strong>Route recovery required.</strong> Check routing backend connectivity and reconcile from the Overview page. Review any ownership conflicts before retrying configuration changes.</p>
       {{end}}

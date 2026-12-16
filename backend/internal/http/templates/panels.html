@@ -23,7 +23,7 @@
     <fieldset id="panel-fields">
       <label>Name<input name="panel_name" required maxlength="80"></label>
       <label>Panel URL<input name="url" type="url" required maxlength="2048" placeholder="https://panel.example.net"></label>
-      <label>Application API key<input name="api_key" type="password" autocomplete="new-password" maxlength="1024" aria-describedby="panel-key-help"></label>
+      <label>Application API key<input name="api_key" type="password" data-credential disabled autocomplete="new-password" maxlength="1024" aria-describedby="panel-key-help"></label>
       <p id="panel-key-help" class="muted">Leave blank to retain a saved key. A new panel or URL requires a key and the deployment encryption keyring.</p>
       <label>Minecraft base domain<input name="base_domain" required maxlength="249" placeholder="games.example.net"></label>
       <label>Minecraft egg IDs, comma-separated<input name="egg_ids" placeholder="12, 18"></label>

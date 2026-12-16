@@ -3,11 +3,75 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
 )
+
+type credentialPanelFixture struct{ panelManager }
+type credentialDNSFixture struct{ dnsManager }
+type credentialWebhookFixture struct{ notificationManager }
+
+func TestInsecureBrowserOriginCannotSubmitCredentials(t *testing.T) {
+	s := NewServer(runtime.New(), &fakeSetupService{}, runtime.NewReconciliationTracker(), http.NotFoundHandler()).
+		WithManagementAuthorization(fakeDashboardAuthorizer{}).
+		WithBootstrapAuthorization(&fakeBootstrapAuthorizer{}).
+		WithConfiguration(&fakeConfigurationManager{}, nil, DeploymentInfo{}).
+		WithPanels(credentialPanelFixture{}).WithDNS(credentialDNSFixture{}).
+		WithNotifications(credentialWebhookFixture{})
+	handler := s.Router()
+	for _, action := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v1/browser-setup", ""},
+		{http.MethodPost, "/api/v1/browser-setup/preview", "{}"},
+		{http.MethodPut, "/api/v1/configuration", `{"pelican_api_key":"fixture"}`},
+		{http.MethodPost, "/api/v1/configuration/preview", `{"pelican_api_key":"fixture"}`},
+		{http.MethodPost, "/api/v1/configuration/test-panel", `{"pelican_api_key":"fixture"}`},
+		{http.MethodPut, "/api/v1/panels", `{"api_key":"fixture"}`},
+		{http.MethodPost, "/api/v1/panels/test", `{"api_key":"fixture"}`},
+		{http.MethodPut, "/api/v1/dns", `{"api_token":"fixture"}`},
+		{http.MethodPost, "/api/v1/dns/preview", `{"api_token":"fixture"}`},
+		{http.MethodPost, "/api/v1/dns/test", `{"api_token":"fixture"}`},
+		{http.MethodPut, "/api/v1/notifications/http", `{"endpoint":"fixture"}`},
+	} {
+		t.Run(action.path, func(t *testing.T) {
+			r := httptest.NewRequest(action.method, "http://router.example.test"+action.path, strings.NewReader(action.body))
+			r.Header.Set("Origin", "http://router.example.test")
+			r.Header.Set("X-Forwarded-Proto", "https")
+			r.Header.Set(dashboardCSRFHeader, "1")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, r)
+			if response.Code != 403 || !strings.Contains(response.Body.String(), "credential entry requires HTTPS or loopback") {
+				t.Fatalf("credential request returned %d", response.Code)
+			}
+		})
+	}
+}
+
+func TestCredentialOriginSupportsTLSProxyAndLoopback(t *testing.T) {
+	for _, test := range []struct {
+		host, origin string
+		want         bool
+	}{
+		{"router.example.test", "https://router.example.test", true},
+		{"router.example.test", "", true},
+		{"router.example.test", "http://router.example.test", false},
+		{"router.example.test", "https://different.example.test", false},
+		{"127.0.0.2:8080", "http://127.0.0.2:8080", true},
+		{"[::1]:8080", "http://[::1]:8080", true},
+		{"dev.localhost", "http://dev.localhost", true},
+		{"localhost.example.test", "http://localhost.example.test", false},
+		{"router.example.test", "null", false},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/", nil)
+		request.Host = test.host
+		request.Header.Set("Origin", test.origin)
+		if got := allowCredentialOrigin(httptest.NewRecorder(), request); got != test.want {
+			t.Errorf("authority %q with origin %q got %t, want %t", test.host, test.origin, got, test.want)
+		}
+	}
+}
 
 func TestExpandedManagementReadBoundaries(t *testing.T) {
 	s := NewServer(runtime.New(), &fakeSetupService{}, runtime.NewReconciliationTracker(), http.NotFoundHandler()).

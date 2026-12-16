@@ -22,15 +22,11 @@
     }
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (fields.endpoint.value && !isSecureContext) {
-        status.textContent = "Use HTTPS or loopback to enter a webhook URL.";
-        return;
-      }
       status.textContent = "Saving notification configuration…";
       try {
         const result = await request(endpoint, "PUT", {
           revision: Number(form.dataset.revision),
-          endpoint: fields.endpoint.value.trim(),
+          endpoint: credentialValue(fields.endpoint).trim(),
           enabled: fields.enabled.checked,
           delay_seconds: Number(fields.delay.value),
           cooldown_seconds: Number(fields.cooldown.value),

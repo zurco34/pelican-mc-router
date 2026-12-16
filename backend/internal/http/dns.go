@@ -60,6 +60,9 @@ func (s *Server) changeDNS(action string) http.HandlerFunc {
 			if !decodeJSON(w, r, &input) {
 				return
 			}
+			if input.Token != "" && !allowCredentialOrigin(w, r) {
+				return
+			}
 			result, err := s.dnsManagement.Test(ctx, input.Token, input.Zone)
 			if err != nil {
 				dnsError(w, err)
@@ -71,6 +74,9 @@ func (s *Server) changeDNS(action string) http.HandlerFunc {
 		case "save", "preview":
 			var input dnsmanagement.Change
 			if !decodeJSON(w, r, &input) {
+				return
+			}
+			if input.Token != "" && !allowCredentialOrigin(w, r) {
 				return
 			}
 			result, err := s.dnsManagement.Change(ctx, input, action == "preview")

@@ -36,14 +36,14 @@
 <fieldset><legend class="sr">Connection and runtime settings</legend>
 {{if eq .Page "setup"}}
 <div data-setup-step><h3 tabindex="-1">Bootstrap authentication</h3>
-<label>Bootstrap token<input type="password" name="bootstrap_token" required autocomplete="off" spellcheck="false"></label></div>
+<label>Bootstrap token<input type="password" data-credential disabled name="bootstrap_token" required autocomplete="off" spellcheck="false"></label></div>
 <div data-setup-step hidden><h3 tabindex="-1">Administrator access</h3>
 <p>{{if .Deployment.OIDCConfigured}}Deployment OIDC is enabled. Confirm your reverse proxy forwards verified operator tokens before activating.{{else}}Configure the OIDC issuer, audience and operator role in the deployment, then restart. You need that access to manage the application after activation.{{end}}</p></div>
 <div data-setup-step hidden><h3 tabindex="-1">Pelican connection and permissions</h3>
 {{end}}
 <label>Pelican Application API URL<input name="panel_url" type="url" required value="{{.Configuration.Configuration.PanelURL}}" placeholder="https://panel.example.net/api/application" autocomplete="off"></label>
 <label>Mounted Pelican secret name<input name="secret_name" autocomplete="off" placeholder="{{if eq .Page "setup"}}pelican-api-key{{else}}Leave blank to keep the current credential{{end}}"></label>
-{{if or .Configuration.BrowserCredentials .Deployment.BrowserCredentials}}<label>New Application API key<input type="password" name="pelican_api_key" autocomplete="new-password" spellcheck="false" maxlength="4096"></label>{{end}}
+{{if or .Configuration.BrowserCredentials .Deployment.BrowserCredentials}}<label>New Application API key<input type="password" data-credential disabled name="pelican_api_key" autocomplete="new-password" spellcheck="false" maxlength="4096"></label>{{end}}
 <p class="muted">Use a mounted secret name or enter a new API key if encryption is configured. Leave both blank to retain the saved credential.</p>
 {{if eq .Page "setup"}}
 <button type="button" id="test-panel">Test Pelican</button></div>

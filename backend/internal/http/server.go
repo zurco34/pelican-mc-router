@@ -496,6 +496,9 @@ func (s *Server) bootstrapOnly(next http.HandlerFunc) http.HandlerFunc {
 			writeJSONError(w, http.StatusNotFound, "setup is unavailable")
 			return
 		}
+		if !allowCredentialOrigin(w, r) {
+			return
+		}
 		if s.bootstrapAuth == nil {
 			s.recordAction(r.Context(), actionhistory.ActionBootstrap, actionhistory.OutcomeFailure)
 			writeJSONError(w, http.StatusServiceUnavailable, "bootstrap authentication unavailable")

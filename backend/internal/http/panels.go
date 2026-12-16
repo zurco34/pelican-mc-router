@@ -65,6 +65,9 @@ func (s *Server) changePanel(action string) http.HandlerFunc {
 		} else if !decodeJSON(w, r, &payload) {
 			return
 		}
+		if payload.APIKey != "" && !allowCredentialOrigin(w, r) {
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 		defer cancel()
 		result, err := s.panels.ChangePanel(ctx, payload, action == "test", action == "remove")

@@ -71,13 +71,10 @@
     };
   }
   async function run(path, method, data, result) {
-    if (form.elements.token.value && !isSecureContext) {
-      status.textContent = "Use HTTPS or loopback to enter a provider token.";
-      return;
-    }
     main.disabled = true;
     status.textContent = "Checking DNS configuration…";
     try {
+      credentialValue(form.elements.token);
       const response = await fetch("/api/v1/dns" + path, {
         mode:"same-origin", redirect:"error", method,
         headers:{"Content-Type":"application/json","X-Pelican-MC-Router-CSRF":"1"},

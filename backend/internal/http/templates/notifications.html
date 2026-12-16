@@ -9,7 +9,7 @@
   <form class="notification-form" data-channel="{{.ID}}" data-revision="{{.Revision}}" autocomplete="off">
     <fieldset {{if not $.Notifications.Available}}disabled{{end}}>
       <label><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Enable delivery</label>
-      <label>New webhook URL <input type="password" name="endpoint" autocomplete="new-password" maxlength="2048"
+      <label>New webhook URL <input type="password" data-credential disabled name="endpoint" autocomplete="new-password" maxlength="2048"
         placeholder="{{if .CredentialConfigured}}Leave blank to retain the saved URL{{else}}https://{{end}}"></label>
       <label>Delay, seconds <input type="number" name="delay" min="0" max="3600" required value="{{.DelaySeconds}}"></label>
       <label>Cooldown, seconds <input type="number" name="cooldown" min="15" max="86400" required value="{{.CooldownSeconds}}"></label>

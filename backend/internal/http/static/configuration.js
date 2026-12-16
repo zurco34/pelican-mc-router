@@ -20,7 +20,14 @@
    document.getElementById("setup-next").click();
   }
  });
- const headers = () => {const value = {"Content-Type":"application/json","X-Pelican-MC-Router-CSRF":"1"};if (setup) value.Authorization = "Bearer " + form.elements.bootstrap_token.value;return value;};
+ const headers = () => {
+  const value = {"Content-Type":"application/json","X-Pelican-MC-Router-CSRF":"1"};
+  if (setup) {
+   if (!secureCredentialContext) throw new Error("Open setup over HTTPS or from a loopback address.");
+   value.Authorization = "Bearer " + credentialValue(form.elements.bootstrap_token);
+  }
+  return value;
+ };
  async function request(path, method, body) {
   const response = await fetch(path, {method,headers:headers(),mode:"same-origin",redirect:"error",body:body === undefined ? undefined : JSON.stringify(body)});
   const data = await response.json();
@@ -51,8 +58,7 @@
    value.options.discovery_interval_seconds = Number(form.elements.discovery_interval.value);
    value.options.monitoring = {...value.options.monitoring,interval_seconds:Number(form.elements.monitor_interval.value),timeout_ms:Number(form.elements.monitor_timeout.value),concurrency:Number(form.elements.monitor_workers.value),public_port:Number(form.elements.public_port.value),expected_proxy_ips:form.elements.expected_proxy_ips.value.split(",").map(v => v.trim()).filter(Boolean)};
   }
-  const key = form.elements.pelican_api_key?.value;
-  if (key && !isSecureContext) throw new Error("Use HTTPS or loopback to enter a Pelican API key.");
+  const key = credentialValue(form.elements.pelican_api_key);
   return {revision: form.dataset.revision, configuration: value,
     pelican_secret_name: form.elements.secret_name.value.trim(),
     pelican_api_key: key || undefined, preview_token: token};

@@ -2,9 +2,32 @@ package api
 
 import (
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 )
+
+// Enforce the public browser origin when supplied. CLI clients can omit Origin.
+// Backend TLS and forwarded headers cannot identify the browser's context at
+// a TLS-terminating reverse proxy.
+func allowCredentialOrigin(w http.ResponseWriter, r *http.Request) bool {
+	raw := r.Header.Get("Origin")
+	if raw == "" {
+		return true
+	}
+	origin, err := url.Parse(raw)
+	if err == nil && origin.Host != "" && origin.Opaque == "" && strings.EqualFold(origin.Host, r.Host) && origin.User == nil &&
+		origin.Path == "" && origin.RawQuery == "" && origin.Fragment == "" && !origin.ForceQuery {
+		host := strings.TrimSuffix(strings.ToLower(origin.Hostname()), ".")
+		ip, _ := netip.ParseAddr(host)
+		loopback := ip.IsLoopback() || host == "localhost" || strings.HasSuffix(host, ".localhost")
+		if origin.Scheme == "https" || origin.Scheme == "http" && loopback {
+			return true
+		}
+	}
+	writeJSONError(w, http.StatusForbidden, "credential entry requires HTTPS or loopback")
+	return false
+}
 
 // Legacy bearer clients do not send browser metadata and remain compatible.
 // Browsers, including those authenticated by an SSO proxy, must use our custom

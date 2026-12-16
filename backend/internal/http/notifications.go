@@ -71,6 +71,9 @@ func (s *Server) changeNotification(test bool) http.HandlerFunc {
 		if !decodeJSON(w, r, &change) {
 			return
 		}
+		if change.Endpoint != "" && !allowCredentialOrigin(w, r) {
+			return
+		}
 		saved, err := s.notifications.Configure(ctx, id, change)
 		if err != nil {
 			notificationError(w, err)

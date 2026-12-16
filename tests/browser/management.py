@@ -5,7 +5,11 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-bootstrap, operator, viewer, panel, webhook, secondary = sys.argv[1:]
+bootstrap, operator, viewer, panel, webhook, secondary, secure_proxy = sys.argv[1:]
+
+
+def insecure(origin):
+    return origin.replace("127.0.0.1", "pmr-insecure.test")
 
 def capture(page, name):
     page.evaluate("window.scrollTo(0, 0)")
@@ -20,12 +24,18 @@ def capture(page, name):
         page.screenshot(path=str(Path(output)/(name + ".png")), full_page=True)
 
 with sync_playwright() as driver:
-    browser = driver.chromium.launch()
+    browser = driver.chromium.launch(args=["--host-resolver-rules=MAP pmr-insecure.test 127.0.0.1", "--no-proxy-server"])
     page = browser.new_page(viewport={"width":1440,"height":1000})
     page.set_default_timeout(7000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("dialog", lambda dialog: dialog.accept())
+    page.goto(insecure(bootstrap) + "/setup")
+    assert not page.evaluate("window.isSecureContext")
+    expect(page.locator('[name="bootstrap_token"]')).to_be_disabled()
+    expect(page.locator("#credential-context-note")).to_be_visible()
+    page.locator("#setup-next").click()
+    expect(page.locator("#configuration-feedback")).to_contain_text("HTTPS or from a loopback")
     page.goto(bootstrap + "/setup")
     expect(page.locator("h1")).to_have_text("Initial setup")
     page.locator("#theme-toggle").select_option("dark")
@@ -52,6 +62,27 @@ with sync_playwright() as driver:
     expect(page.locator("#setup-success")).to_be_visible()
     assert page.request.get(bootstrap + "/setup").status == 404
     assert page.request.post(bootstrap + "/api/v1/browser-setup", headers={"Authorization":"Bearer fixture-bootstrap-value","X-Pelican-MC-Router-CSRF":"1"}).status == 404
+    insecure_page = browser.new_page()
+    secure_page = browser.new_page(ignore_https_errors=True)
+    for route, name in (("settings", "pelican_api_key"), ("pelican", "pelican_api_key"),
+                        ("panels", "api_key"), ("dns", "token"), ("notifications", "endpoint")):
+        for current, origin, enabled in ((insecure_page, insecure(operator), False), (secure_page, secure_proxy, True)):
+            current.goto(origin + "/dashboard/" + route)
+            if route == "panels":
+                current.locator("#add-panel").click()
+            assert current.evaluate("window.isSecureContext") == enabled
+            credential = current.locator('[name="' + name + '"]').first
+            if enabled:
+                expect(credential).to_be_enabled()
+            else:
+                expect(credential).to_be_disabled()
+                expect(current.locator("#credential-context-note")).to_be_visible()
+    secure_page.goto(secure_proxy + "/dashboard/pelican")
+    secure_page.locator('[name="pelican_api_key"]').fill("fixture-proxy-key")
+    secure_page.locator("#test-panel").click()
+    expect(secure_page.locator("#configuration-feedback")).to_have_text("Pelican connection succeeded.")
+    secure_page.close()
+    insecure_page.close()
     page.goto(operator + "/dashboard/pelican")
     expect(page.get_by_role("heading", name="Pelican connection", exact=True)).to_be_visible()
     expect(page.locator('[name="pelican_api_key"]')).to_have_value("")

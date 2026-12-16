@@ -44,7 +44,7 @@
     return {
       id: previous ? previous.id : "", revision: previous ? previous.revision : 0,
       name: fields.panel_name.value, url: fields.url.value, base_domain: fields.base_domain.value,
-      api_key: fields.api_key.value, enabled: fields.enabled.checked,
+      api_key: credentialValue(fields.api_key), enabled: fields.enabled.checked,
       discovery: {egg_ids: eggIDs.map(Number), node_fallbacks: fallbacks}
     };
   }
@@ -72,7 +72,8 @@
     message.textContent = action === "test" ? "Checking panel permissions…" : "Saving panel and reconciling routes…";
     try {
       const response = await fetch("/api/v1/panels" + suffix, {
-        method, headers: {"Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1"},
+        method, mode: "same-origin", redirect: "error",
+        headers: {"Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1"},
         body: JSON.stringify(data)
       });
       if (!response.ok) {

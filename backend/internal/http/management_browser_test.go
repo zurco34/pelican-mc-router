@@ -157,10 +157,16 @@ func TestManagementBrowser(t *testing.T) {
 		return httptest.NewServer(server.Router())
 	}
 	bootstrapServer, operator, viewer := serve("bootstrap"), serve("operator"), serve("viewer")
+	tlsProxy := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstream := r.Clone(r.Context())
+		upstream.TLS = nil
+		operator.Config.Handler.ServeHTTP(w, upstream)
+	}))
+	defer tlsProxy.Close()
 	defer bootstrapServer.Close()
 	defer operator.Close()
 	defer viewer.Close()
-	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL, webhook.URL+"/fixture-hook", secondary.URL)
+	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL, webhook.URL+"/fixture-hook", secondary.URL, tlsProxy.URL)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	if err := command.Run(); err != nil {
 		t.Fatal(err)

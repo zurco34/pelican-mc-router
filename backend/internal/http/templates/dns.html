@@ -9,7 +9,7 @@
   <fieldset {{if not .DNS.Available}}disabled{{end}}>
     <legend>Cloudflare configuration</legend>
     <label>Enable automatic synchronization <input name="enabled" type="checkbox" {{if .DNS.Enabled}}checked{{end}}></label>
-    <label>New Cloudflare API token <input name="token" type="password" maxlength="4096" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
+    <label>New Cloudflare API token <input name="token" type="password" data-credential disabled maxlength="4096" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
     <label>Available zones <select id="dns-zones"><option value="">Test the connection to list zones</option></select></label>
     <label>Zone ID <input name="zone_id" value="{{.DNS.ZoneID}}" maxlength="32"></label>
     <label>Zone name <input name="zone_name" value="{{.DNS.ZoneName}}" maxlength="253" placeholder="example.net"></label>

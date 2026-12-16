@@ -8,8 +8,9 @@ info:
     metadata on every endpoint. Cross-site and same-site cross-origin requests
     are rejected. Legacy bearer clients without Origin or Sec-Fetch-Site remain
     compatible on setup, settings and route-policy mutations. New mutation APIs
-    always require the CSRF header. Preserve browser metadata at the SSO proxy;
-    CORS is not enabled.
+    always require the CSRF header. Browser credential submission also requires
+    an HTTPS or loopback origin. Preserve the public Host, Origin and Fetch
+    Metadata at the SSO proxy. CORS is disabled.
 paths:
   /:
     get:
