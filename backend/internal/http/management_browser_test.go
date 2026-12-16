@@ -22,6 +22,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/management"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
@@ -95,13 +96,28 @@ func TestManagementBrowser(t *testing.T) {
 	}
 	refresh.WithCredentialVault(vault)
 	configuration := runtime.NewConfigurationManager(refresh, store, policies, rules, options, factory, nil)
+	webhook := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/fixture-hook" {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer webhook.Close()
+	alerts := notifications.New(db, vault, func(_ context.Context, endpoint string) (http.RoundTripper, error) {
+		if endpoint != webhook.URL+"/fixture-hook" {
+			return nil, notifications.ErrUnavailable
+		}
+		return webhook.Client().Transport, nil
+	})
+
 	setupService := setup.NewService(store, nil, nil)
 	serve := func(role string) *httptest.Server {
 		auth := fakeDashboardAuthorizer{}
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {
@@ -115,7 +131,7 @@ func TestManagementBrowser(t *testing.T) {
 	defer bootstrapServer.Close()
 	defer operator.Close()
 	defer viewer.Close()
-	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL)
+	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL, webhook.URL+"/fixture-hook")
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	if err := command.Run(); err != nil {
 		t.Fatal(err)

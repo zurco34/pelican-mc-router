@@ -82,6 +82,14 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "notifications":
+			if s.notifications != nil {
+				model.Notifications, err = s.notifications.Snapshot(ctx)
+			}
+			if s.notifications == nil || err != nil {
+				model.StatusUnavailable = true
+				status = 503
+			}
 		case "settings", "pelican":
 			if s.configuration == nil {
 				model.StatusUnavailable = true

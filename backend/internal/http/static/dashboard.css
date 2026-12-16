@@ -453,3 +453,7 @@ td a:hover { color: var(--accent); }
 #history-server, #history-range { max-width: 100%; }
 #history-graphs, #history-table { min-width: 0; max-width: 100%; }
 #history-success, #history-failure { overflow-wrap: anywhere; }
+.notification-form fieldset { min-width: 0; border: 0; padding: 0; }
+.notification-form label { display: block; margin: 0.5rem 0; }
+.notification-form input:not([type="checkbox"]) { display: block; width: 100%; }
+.notification-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }

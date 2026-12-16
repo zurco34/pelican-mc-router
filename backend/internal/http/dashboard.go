@@ -13,10 +13,12 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 )
 
 type dashboardPageModel struct {
+	Notifications                   notifications.Snapshot
 	Configuration                   management.Snapshot
 	ConfigurationEvents             []management.Event
 	ActionEvents                    []actionhistory.Event

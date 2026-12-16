@@ -17,6 +17,8 @@ const (
 	ActionDiagnose
 
 	ActionConfigurationPreview
+	ActionNotificationWrite
+	ActionNotificationTest
 
 	actionCount
 )

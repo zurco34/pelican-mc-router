@@ -20,6 +20,9 @@ import (
 )
 
 type Service struct {
+	alerts interface {
+		ObserveChecks(context.Context, []Result) error
+	}
 	history    *HistoryStore
 	provider   func(context.Context) (Config, error)
 	wake       chan struct{}
@@ -315,6 +318,13 @@ dispatch:
 		}
 	}
 	report.LastCompletedAt = time.Now().UTC()
+	if s.alerts != nil {
+		alertCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		if err := s.alerts.ObserveChecks(alertCtx, report.Results); err != nil {
+			log.Warn().Msg("record notification signals failed")
+		}
+		cancel()
+	}
 	if s.history != nil {
 		persist, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		if err := s.history.record(persist, report.Results, cfg.Interval, report.LastCompletedAt); err != nil {
@@ -429,4 +439,11 @@ func (s *Service) Wake() {
 	case s.wake <- struct{}{}:
 	default:
 	}
+}
+
+func (s *Service) WithNotificationObserver(observer interface {
+	ObserveChecks(context.Context, []Result) error
+}) *Service {
+	s.alerts = observer
+	return s
 }

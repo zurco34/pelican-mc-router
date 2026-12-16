@@ -21,6 +21,7 @@ import (
 	api "github.com/zurco34/pelican-mc-router/internal/http"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/observability"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -178,6 +179,18 @@ func Run(ctx context.Context) error {
 	monitor.WithHistory(monitoringHistory)
 	refresher.WithMonitoringEvents(monitoringHistory)
 
+	var notificationTransport pelican.TransportFactory
+	if cfg.Notifications.CIDRs != "" {
+		policy, err := router.NewDestinationPolicy(cfg.Notifications.CIDRs, cfg.Notifications.DNSSuffixes)
+		if err != nil {
+			return fmt.Errorf("configure notification network policy: %w", err)
+		}
+		notificationTransport = pelican.PinnedTransport(policy)
+	}
+	alerts := notifications.New(db, vault, notificationTransport)
+	monitor.WithNotificationObserver(alerts)
+	refresher.WithNotificationObserver(alerts)
+
 	configurationManager := runtime.NewConfigurationManager(refresher, settingsStore, routePolicyStore, discovery.NewStore(db), optionsStore, panelTransport, func() {
 		select {
 		case updates <- struct{}{}:
@@ -240,6 +253,8 @@ func Run(ctx context.Context) error {
 		}
 		apiServer.WithBootstrapAuthorization(authorizer)
 	}
+	apiServer.WithNotifications(alerts)
+
 	if cfg.DashboardAuth.Enabled {
 		authorizer, err := dashboardauth.New(ctx, cfg.DashboardAuth)
 		if err != nil {
@@ -269,8 +284,9 @@ func Run(ctx context.Context) error {
 	return runLifecycle(ctx, server, func(runtimeCtx context.Context) error {
 		workerCtx, cancel := context.WithCancel(runtimeCtx)
 		defer cancel()
-		results := make(chan error, 2)
+		results := make(chan error, 3)
 		go func() { results <- monitor.Serve(workerCtx) }()
+		go func() { results <- alerts.Serve(workerCtx) }()
 		go func() {
 			results <- runtimeScheduler.RunDynamic(workerCtx, func(ctx context.Context) (time.Duration, error) {
 				options, err := storedMonitoringOptions(ctx, optionsStore)
@@ -282,8 +298,7 @@ func Run(ctx context.Context) error {
 		}()
 		first := <-results
 		cancel()
-		second := <-results
-		return errors.Join(first, second)
+		return errors.Join(first, <-results, <-results)
 	})
 }
 

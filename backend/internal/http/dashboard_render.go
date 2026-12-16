@@ -10,12 +10,14 @@ import (
 	"html/template"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 )
 
 //go:embed templates/*.html static/*.css static/*.js
@@ -37,14 +39,16 @@ func contentHash(source string) string {
 }
 
 func dashboardLayout() (*template.Template, string) {
-	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")+asset("server-editor.js")+asset("discovery.js")+asset("diagnostics.js")+asset("configuration.js")+asset("history.js")
+	css, initJS, js := asset("dashboard.css"), asset("theme-init.js"), asset("dashboard.js")+asset("server-editor.js")+asset("discovery.js")+asset("diagnostics.js")+asset("configuration.js")+asset("history.js")+asset("notifications.js")
 	csp := "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
 		"form-action 'none'; connect-src 'self'; style-src " + contentHash(css) +
 		"; script-src " + contentHash(initJS) + " " + contentHash(js)
 	layout := template.New("dashboard").Funcs(template.FuncMap{
-		"json":   func(value any) string { raw, _ := json.Marshal(value); return string(raw) },
-		"join":   func(values []string) string { return strings.Join(values, ", ") },
-		"string": func(value any) string { return fmt.Sprint(value) },
+		"notificationEvents":   notifications.Events,
+		"notificationSelected": slices.Contains[[]notifications.Event, notifications.Event],
+		"json":                 func(value any) string { raw, _ := json.Marshal(value); return string(raw) },
+		"join":                 func(values []string) string { return strings.Join(values, ", ") },
+		"string":               func(value any) string { return fmt.Sprint(value) },
 		"validTime": func(value any) bool {
 			switch v := value.(type) {
 			case time.Time:

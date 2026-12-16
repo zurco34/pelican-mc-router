@@ -51,6 +51,9 @@ type ReconciliationEventRecorder interface {
 }
 
 type RefreshTask struct {
+	alerts interface {
+		ObserveControlPlane(context.Context, string, string, bool, bool) error
+	}
 	monitoringEvents interface {
 		RecordOperational(context.Context, time.Time, bool, bool) error
 	}
@@ -448,6 +451,30 @@ func (r *RefreshTask) record(ctx context.Context) {
 			log.Warn().Msg("record monitoring incident failed")
 		}
 	}
+	if r.alerts != nil {
+		panel, routing := "", ""
+		report := r.DiscoveryReport()
+		if status.LastStartedAt != nil && !report.AttemptedAt.Before(*status.LastStartedAt) {
+			switch {
+			case report.State == "complete":
+				panel = "online"
+			case report.Reason == "server_list_unavailable" || report.Reason == "eggs_unavailable":
+				panel = "offline"
+			}
+		}
+		if *status.LastOutcome == ReconciliationOutcomeSuccess {
+			routing = "online"
+		}
+		if status.LastError != nil && *status.LastError == "route synchronization failed" {
+			routing = "offline"
+		}
+		bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		if err := r.alerts.ObserveControlPlane(bounded, panel, routing, status.ConsecutiveFailures >= 3, status.RecoveryRequired); err != nil {
+			log.Warn().Msg("record control-plane notification failed")
+		}
+	}
+
 }
 
 func (r *RefreshTask) WithMonitoringEvents(recorder interface {
@@ -610,4 +637,11 @@ func (r *RefreshTask) panelCredential(value settings.Settings) (string, error) {
 		return string(raw), nil
 	}
 	return value.PelicanAPIKey, nil
+}
+
+func (r *RefreshTask) WithNotificationObserver(observer interface {
+	ObserveControlPlane(context.Context, string, string, bool, bool) error
+}) *RefreshTask {
+	r.alerts = observer
+	return r
 }

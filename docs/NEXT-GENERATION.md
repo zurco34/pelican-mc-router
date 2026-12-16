@@ -46,9 +46,13 @@ documents sample availability and gaps separately from proxy reachability.
 
 ### 4. Notifications
 
-- [ ] Discord and HTTP delivery, secured credentials, allowlisted connections,
+- [x] Discord and HTTP delivery, secured credentials, allowlisted connections,
   event preferences, test action, deduplication, delay/cooldown, retries and history.
-- [ ] Assess optional email and exercise outage fan-out and failure handling.
+- [x] Assess optional email and exercise outage fan-out and failure handling.
+
+Verified grouped delivery, encrypted storage, redirect rejection, bounded
+retry/cooldown and viewer/CSRF boundaries through an isolated browser webhook
+test. Email is optional and deferred.
 
 ### 5. DNS automation
 

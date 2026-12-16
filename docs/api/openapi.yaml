@@ -309,6 +309,52 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/notifications:
+    get:
+      operationId: dashboardNotifications
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/notifications:
+    get:
+      operationId: readNotificationSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Credential-free notification settings and recent delivery history, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/notifications/{channel}:
+    parameters: [{$ref: '#/components/parameters/NotificationChannel'}]
+    put:
+      operationId: updateNotificationChannel
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationChange'}}}}
+      responses:
+        '200': {description: Saved notification channel, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationChannel'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/notifications/{channel}/test:
+    parameters: [{$ref: '#/components/parameters/NotificationChannel'}]
+    post:
+      operationId: testNotificationChannel
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      responses:
+        '204': {description: Test delivered to the saved destination}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /dashboard/monitoring:
     get:
       operationId: dashboardMonitoringHistory
@@ -553,6 +599,7 @@ components:
       required: false
       description: Required when browser Origin or Sec-Fetch-Site is present. Legacy non-browser bearer clients may omit it. Cross-origin browser requests are refused even with the header.
       schema: {type: string, enum: ['1']}
+    NotificationChannel: {name: channel, in: path, required: true, schema: {type: string, enum: [discord, http]}}
     ManagementCSRF: {name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}
     HistoryLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}, description: Maximum events; defaults to 100.}
     ServerUUID: {name: serverUUID, in: path, required: true, schema: {type: string, minLength: 1}}
@@ -627,6 +674,46 @@ components:
               aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
               excluded: {type: boolean}
               configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    NotificationSnapshot:
+      type: object
+      properties:
+        available: {type: boolean}
+        channels: {type: array, items: {$ref: '#/components/schemas/NotificationChannel'}}
+        history:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              channel: {type: string}
+              event: {type: string}
+              count: {type: integer}
+              at: {type: string, format: date-time}
+              outcome: {type: string}
+    NotificationOptions:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        events:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [server_offline, server_recovered, panel_unavailable, panel_recovered, routing_failure, dns_mismatch, repeated_sync_failure, recovery_required]}
+        delay_seconds: {type: integer, minimum: 0, maximum: 3600}
+        cooldown_seconds: {type: integer, minimum: 15, maximum: 86400}
+        revision: {type: integer, minimum: 0}
+    NotificationChannel:
+      allOf:
+        - {$ref: '#/components/schemas/NotificationOptions'}
+        - type: object
+          properties:
+            id: {type: string, enum: [discord, http]}
+            credential_configured: {type: boolean}
+    NotificationChange:
+      allOf:
+        - {$ref: '#/components/schemas/NotificationOptions'}
+        - type: object
+          properties:
+            endpoint: {type: string, writeOnly: true, maxLength: 2048}
     MonitoringHistory:
       type: object
       required: [range, points, retention_days, last_success, last_failure, uptime_seconds]

@@ -7,6 +7,7 @@
 - Rotate monitoring across large inventories and time-limited scans.
 - Add guided setup and a dedicated Pelican connection page with bounded permissions testing and optional encrypted browser credential rotation.
 - Add bounded SQLite monitoring history, responsive per-server graphs and control-plane incident totals.
+- Add encrypted Discord/HTTPS webhook settings, event grouping, bounded retries and delivery history.
 
 ## v2.0.0
 

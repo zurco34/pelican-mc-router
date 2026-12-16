@@ -74,6 +74,7 @@ type setupRequest struct {
 }
 
 type Server struct {
+	notifications        notificationManager
 	configuration        configurationManager
 	backendObserver      router.RouteObserver
 	deployment           DeploymentInfo
@@ -180,6 +181,10 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/dashboard/notifications", s.managementViewer(s.dashboardPage("notifications")))
+	router.Get("/api/v1/notifications", s.managementViewer(s.readNotifications))
+	router.Put("/api/v1/notifications/{channel}", s.managementOperator(s.changeNotification(false)))
+	router.Post("/api/v1/notifications/{channel}/test", s.managementOperator(s.changeNotification(true)))
 	router.Get("/dashboard/monitoring", s.managementViewer(s.dashboardPage("monitoring")))
 	router.Get("/api/v1/monitoring/history", s.managementViewer(s.readMonitoringHistory))
 	router.Get("/dashboard/diagnostics", s.managementViewer(s.dashboardPage("diagnostics")))

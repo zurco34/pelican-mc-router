@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-bootstrap, operator, viewer, panel = sys.argv[1:]
+bootstrap, operator, viewer, panel, webhook = sys.argv[1:]
 
 def capture(page, name):
     page.evaluate("window.scrollTo(0, 0)")
@@ -55,6 +55,21 @@ with sync_playwright() as driver:
     expect(page.get_by_role("heading", name="Pelican connection", exact=True)).to_be_visible()
     expect(page.locator('[name="pelican_api_key"]')).to_have_value("")
     assert "fixture-pelican-value" not in page.content()
+    page.goto(operator + "/dashboard/notifications")
+    alert_form = page.locator('form[data-channel="http"]')
+    alert_form.locator('[name="endpoint"]').fill(webhook)
+    alert_form.locator('[name="enabled"]').check()
+    alert_form.locator('[value="server_offline"]').check()
+    alert_form.get_by_role("button", name="Save webhook").click()
+    expect(alert_form.locator('[role="status"]')).to_have_text("Saved.")
+    expect(alert_form.locator('[name="endpoint"]')).to_have_value("")
+    alert_form.get_by_role("button", name="Send test").click()
+    expect(alert_form.locator('[role="status"]')).to_contain_text("Test delivered")
+    page.reload()
+    expect(page.get_by_role("table")).to_contain_text("delivered")
+    assert webhook not in page.content()
+    assert page.request.post(viewer + "/api/v1/notifications/http/test", headers={"X-Pelican-MC-Router-CSRF": "1"}).status == 403
+    assert page.request.post(operator + "/api/v1/notifications/http/test").status == 403
     page.goto(operator + "/dashboard/settings")
     form = page.locator("#configuration-form")
     form.locator('[name="router_domain"]').fill("play.example.test")
