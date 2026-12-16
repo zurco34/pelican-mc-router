@@ -15,10 +15,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"github.com/zurco34/pelican-mc-router/internal/router"
 )
 
 type Service struct {
+	history    *HistoryStore
 	provider   func(context.Context) (Config, error)
 	wake       chan struct{}
 	cfg        Config
@@ -146,9 +148,11 @@ func (s *Service) Snapshot(ctx context.Context) Report {
 	}
 	for _, t := range targets {
 		r, ok := previous[t.ID]
-		if !ok || previousConfiguration != configurationKey(cfg) || r.fingerprint != fingerprint(t) || (!r.CheckedAt.IsZero() && time.Since(r.CheckedAt) > 2*cfg.Interval) {
+		expired := ok && !r.CheckedAt.IsZero() && time.Since(r.CheckedAt) > 2*cfg.Interval
+		if !ok || previousConfiguration != configurationKey(cfg) || r.fingerprint != fingerprint(t) || expired {
 			report.BackendState = "stale"
 			r = unknown(t.ID, t.Name, "pending")
+			r.Stale = t.Stale || expired
 		} else {
 			r.DNS = append([]DNSResult{}, r.DNS...)
 		}
@@ -311,6 +315,13 @@ dispatch:
 		}
 	}
 	report.LastCompletedAt = time.Now().UTC()
+	if s.history != nil {
+		persist, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		if err := s.history.record(persist, report.Results, cfg.Interval, report.LastCompletedAt); err != nil {
+			log.Warn().Msg("save monitoring history failed")
+		}
+		cancel()
+	}
 	if ctx.Err() != nil {
 		report.State = "partial"
 	}

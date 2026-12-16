@@ -73,6 +73,7 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("management.panel_cidrs", "")
 	v.SetDefault("management.panel_dns_suffixes", "")
+	v.SetDefault("monitoring.retention_days", 30)
 	v.SetDefault("monitoring.interval", 60*time.Second)
 	v.SetDefault("monitoring.timeout", 3*time.Second)
 	v.SetDefault("monitoring.concurrency", 4)

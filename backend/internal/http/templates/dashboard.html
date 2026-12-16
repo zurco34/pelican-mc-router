@@ -55,6 +55,7 @@
           {{template "icon" "search"}}<span>Discovery</span>
         </a>
         <a href="/dashboard/diagnostics" aria-label="Diagnostics" {{if eq .Page "diagnostics"}}aria-current="page"{{end}}>{{template "icon" "monitor"}}<span>Diagnostics</span></a>
+        <a href="/dashboard/monitoring" aria-label="Monitoring" {{if eq .Page "monitoring"}}aria-current="page"{{end}}>{{template "icon" "monitor"}}<span>Monitoring</span></a>
         <a href="/dashboard/activity" aria-label="Activity" {{if eq .Page "activity"}}aria-current="page"{{end}}>{{template "icon" "clock"}}<span>Activity</span></a>
         <a href="/dashboard/settings" aria-label="Settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Settings</span></a>
         <a href="/dashboard/pelican" aria-label="Pelican connection" {{if eq .Page "pelican"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Pelican connection</span></a>
@@ -78,6 +79,7 @@
  {{else if eq .Page "settings"}}{{template "settings" .}}
  {{else if eq .Page "activity"}}{{template "activity" .}}
  {{else if eq .Page "about"}}{{template "about" .}}
+ {{else if eq .Page "monitoring"}}{{template "monitoring" .}}
  {{else if eq .Page "diagnostics"}}
  {{template "diagnostics" .}}
  {{else if eq .Page "discovery"}}
@@ -94,7 +96,7 @@
 </body>
 </html>
 
-{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "pelican"}}Pelican connection{{else if eq .Page "settings"}}Settings{{else if eq .Page "activity"}}Activity{{else if eq .Page "about"}}About{{else if eq .Page "setup"}}Initial setup{{else if eq .Page "diagnostics"}}Diagnostics{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
+{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "pelican"}}Pelican connection{{else if eq .Page "settings"}}Settings{{else if eq .Page "activity"}}Activity{{else if eq .Page "about"}}About{{else if eq .Page "setup"}}Initial setup{{else if eq .Page "monitoring"}}Monitoring{{else if eq .Page "diagnostics"}}Diagnostics{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
 
 {{define "time"}}{{if validTime .}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Never{{end}}{{end}}
 

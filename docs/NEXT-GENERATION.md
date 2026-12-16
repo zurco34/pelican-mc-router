@@ -36,9 +36,13 @@ require explicit final review. The existing release authorization is untouched.
 
 ### 3. Historical monitoring
 
-- [ ] Freshness, successful/failed checks, uptime and bounded observations.
-- [ ] Time ranges and responsive player, availability, latency, outage, route and discovery graphs.
-- [ ] Retention, cleanup, resource measurements and no player identity collection.
+- [x] Freshness, successful/failed checks, uptime and bounded observations.
+- [x] Time ranges and responsive player, availability, latency, outage, route and discovery graphs.
+- [x] Retention, cleanup, resource measurements and no player identity collection.
+
+Verified with Go unit/race/vet/build, both Compose models, Chromium graphs and
+mobile layouts, and the v1.1.0 upgrade/restore rehearsal. The monitoring graph
+documents sample availability and gaps separately from proxy reachability.
 
 ### 4. Notifications
 

@@ -180,3 +180,23 @@ Screenshots from the real browser workflow with synthetic fixtures:
 [Dark](screenshots/v1.5.0/diagnostics-dark.png).
 
 Protocol reference: [Minecraft Java Server List Ping](https://minecraft.wiki/w/Java_Edition_protocol/Server_List_Ping).
+
+## Historical monitoring
+
+Open **Monitoring** for one-hour, 24-hour, seven-day and 30-day views. Select a
+server for player counts, availability, latency, observed outage duration and
+routing discrepancies. Select the system view for routing and discovery
+failures. Each view also provides an accessible table of the aggregate data.
+
+The controller aggregates checks into five-minute SQLite buckets and widens
+buckets for longer views. Availability is the percentage of online checks
+among resolved online/offline checks. Unknown checks and unobserved intervals
+do not count as outages. Uptime covers consecutive recent checks, with gaps
+and target changes resetting continuity. Sparse history is expected for large
+inventories or disabled monitoring. It is not an end-to-end availability SLA.
+
+`PELICAN_MC_ROUTER_MONITORING_RETENTION_DAYS` configures 1–30 days of retention.
+A cap of 250,000 aggregate buckets can shorten history in large installations.
+A scheduled cleanup runs with monitoring. Old records are removed logically.
+Use the offline recovery utility's compact operation to reclaim SQLite file space.
+No player names, addresses, protocol text or other player identifiers are stored.

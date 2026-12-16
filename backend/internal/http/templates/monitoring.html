@@ -1,0 +1,26 @@
+{{define "monitoring"}}
+<div class="title-row"><h1>Monitoring history</h1><a href="/dashboard/diagnostics">Current diagnostics</a></div>
+<section class="card management-section">
+  <div class="toolbar">
+    <label>Server <select id="history-server">
+      <option value="">Routing and discovery incidents</option>
+      {{range .Inventory.Servers}}<option value="{{.UUID}}">{{.Name}}</option>{{end}}
+    </select></label>
+    <label>Time range <select id="history-range">
+      <option value="1h">Last hour</option><option value="24h" selected>Last 24 hours</option>
+      <option value="7d">Last 7 days</option><option value="30d">Last 30 days</option>
+    </select></label>
+  </div>
+  <p id="history-feedback" role="status"></p>
+  <dl id="history-summary" hidden>
+    <dt>Last successful check</dt><dd id="history-success"></dd>
+    <dt>Last unsuccessful check</dt><dd id="history-failure"></dd>
+    <dt>Observed online duration</dt><dd id="history-uptime"></dd>
+  </dl>
+  <div id="history-graphs" class="management-grid"></div>
+  <details id="history-table" hidden>
+    <summary>Show data table</summary>
+    <table><thead><tr><th>Time (UTC)</th><th>Players</th><th>Availability</th><th>Latency</th><th>Outage</th><th>Routing failures</th><th>Discovery failures</th></tr></thead><tbody></tbody></table>
+  </details>
+</section>
+{{end}}

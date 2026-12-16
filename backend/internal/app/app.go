@@ -171,6 +171,13 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("recover operational settings: %w", err)
 	}
 	updates := make(chan struct{}, 1)
+	monitoringHistory, err := monitoring.NewHistoryStore(db, cfg.Monitoring.RetentionDays)
+	if err != nil {
+		return err
+	}
+	monitor.WithHistory(monitoringHistory)
+	refresher.WithMonitoringEvents(monitoringHistory)
+
 	configurationManager := runtime.NewConfigurationManager(refresher, settingsStore, routePolicyStore, discovery.NewStore(db), optionsStore, panelTransport, func() {
 		select {
 		case updates <- struct{}{}:

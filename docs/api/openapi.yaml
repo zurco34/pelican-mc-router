@@ -309,6 +309,31 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/monitoring:
+    get:
+      operationId: dashboardMonitoringHistory
+      summary: Viewer monitoring and incident history
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/monitoring/history:
+    get:
+      operationId: getMonitoringHistory
+      summary: Bounded aggregated server observations or global incident counts.
+      security: [{oidcBearer: []}]
+      parameters:
+        - {name: server_id, in: query, schema: {type: string, maxLength: 128}}
+        - {name: range, in: query, schema: {type: string, enum: [1h, 24h, 7d, 30d], default: 24h}}
+      responses:
+        '200': {description: Monitoring history, content: {application/json: {schema: {$ref: '#/components/schemas/MonitoringHistory'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /dashboard/pelican:
     get:
       operationId: dashboardPelicanConnection
@@ -602,6 +627,31 @@ components:
               aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
               excluded: {type: boolean}
               configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    MonitoringHistory:
+      type: object
+      required: [range, points, retention_days, last_success, last_failure, uptime_seconds]
+      properties:
+        range: {type: string, enum: [1h, 24h, 7d, 30d]}
+        retention_days: {type: integer, minimum: 1, maximum: 30}
+        last_success: {type: [string, 'null'], format: date-time}
+        last_failure: {type: [string, 'null'], format: date-time}
+        uptime_seconds: {type: [integer, 'null'], minimum: 0}
+        points:
+          type: array
+          maxItems: 169
+          items:
+            type: object
+            properties:
+              from: {type: string, format: date-time}
+              online: {type: integer, minimum: 0}
+              offline: {type: integer, minimum: 0}
+              unknown: {type: integer, minimum: 0}
+              players: {type: [number, 'null']}
+              latency_ms: {type: [number, 'null']}
+              availability_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+              outage_seconds: {type: integer, minimum: 0}
+              routing_failures: {type: integer, minimum: 0}
+              discovery_failures: {type: integer, minimum: 0}
     ConfigurationSnapshot:
       type: object
       additionalProperties: false

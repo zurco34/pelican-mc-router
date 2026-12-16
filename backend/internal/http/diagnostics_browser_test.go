@@ -25,7 +25,9 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/router"
 	"github.com/zurco34/pelican-mc-router/internal/router/infrared"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
+	"github.com/zurco34/pelican-mc-router/internal/storage/sqlite"
 	"github.com/zurco34/pelican-mc-router/pkg/buildinfo"
+	"github.com/zurco34/pelican-mc-router/pkg/models"
 )
 
 type browserProbePolicy struct{}
@@ -102,6 +104,21 @@ func TestDiagnosticsBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.WithResolver(browserProbeDNS{}).WithRoutes(controller)
+	db, err := sqlite.Open(sqlite.Config{Path: filepath.Join(t.TempDir(), "history.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	history, err := monitoring.NewHistoryStore(db, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithHistory(history)
+	servers := []models.MinecraftServer{}
+	for _, target := range targets {
+		servers = append(servers, models.MinecraftServer{UUID: target.ID, Identifier: target.ID, Name: target.Name, BackendIP: target.Host, BackendPort: target.Port})
+	}
+
 	// Inject a read-only-observable configuration mismatch before monitoring.
 	routes[2].Backend.Host = "192.0.2.44"
 	if err := controller.Reconcile(t.Context(), routes); err != nil {
@@ -120,7 +137,7 @@ func TestDiagnosticsBrowser(t *testing.T) {
 		if !operator {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		return httptest.NewServer(NewServer(runtime.New(), setup, tracker, http.NotFoundHandler()).WithMonitoring(service).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).Router())
+		return httptest.NewServer(NewServer(cachedManager(t, servers, nil), setup, tracker, http.NotFoundHandler()).WithMonitoring(service).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).Router())
 	}
 	operator, viewer := serve(true), serve(false)
 	closed.Close()

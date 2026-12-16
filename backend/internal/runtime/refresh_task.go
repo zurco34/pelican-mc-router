@@ -51,6 +51,9 @@ type ReconciliationEventRecorder interface {
 }
 
 type RefreshTask struct {
+	monitoringEvents interface {
+		RecordOperational(context.Context, time.Time, bool, bool) error
+	}
 	credentials    *credentials.Vault
 	panelTransport pelican.TransportFactory
 	refreshLock    chan struct{}
@@ -169,7 +172,7 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		}
 	}
 	if err != nil {
-		r.tracker.CompleteRuntimeBuildFailure()
+		r.tracker.completeFailure("discovery unavailable", router.ReconciliationResult{})
 		r.observe()
 		r.record(ctx)
 		return fmt.Errorf("prepare route inventory: %w", err)
@@ -427,17 +430,31 @@ func (r *RefreshTask) observe() {
 }
 
 func (r *RefreshTask) record(ctx context.Context) {
-	if r.recorder == nil {
-		return
-	}
-
 	status := r.tracker.Snapshot()
 	if status.LastOutcome == nil || status.InProgress {
 		return
 	}
-	if err := r.recorder.RecordReconciliation(ctx, *status.LastOutcome, status.RouteChanges); err != nil {
-		log.Warn().Msg("record reconciliation history failed")
+	if r.recorder != nil {
+		if err := r.recorder.RecordReconciliation(ctx, *status.LastOutcome, status.RouteChanges); err != nil {
+			log.Warn().Msg("record reconciliation history failed")
+		}
 	}
+	if r.monitoringEvents != nil && status.LastError != nil && status.LastCompletedAt != nil {
+		discovery := *status.LastError == "discovery incomplete" || *status.LastError == "discovery unavailable"
+		routing := *status.LastError == "route synchronization failed"
+		bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		if err := r.monitoringEvents.RecordOperational(bounded, *status.LastCompletedAt, routing, discovery); err != nil {
+			log.Warn().Msg("record monitoring incident failed")
+		}
+	}
+}
+
+func (r *RefreshTask) WithMonitoringEvents(recorder interface {
+	RecordOperational(context.Context, time.Time, bool, bool) error
+}) *RefreshTask {
+	r.monitoringEvents = recorder
+	return r
 }
 
 func (r *RefreshTask) ReconciliationTracker() *ReconciliationTracker {

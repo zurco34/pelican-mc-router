@@ -180,6 +180,8 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/dashboard/monitoring", s.managementViewer(s.dashboardPage("monitoring")))
+	router.Get("/api/v1/monitoring/history", s.managementViewer(s.readMonitoringHistory))
 	router.Get("/dashboard/diagnostics", s.managementViewer(s.dashboardPage("diagnostics")))
 	router.Get("/api/v1/diagnostics", s.managementViewer(s.readDiagnostics))
 	router.Get("/api/v1/diagnostics/export", s.managementViewer(s.exportDiagnostics))
