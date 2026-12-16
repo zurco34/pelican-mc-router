@@ -165,6 +165,9 @@ func Run(ctx context.Context) error {
 		runtime.SecretResolverFunc(secretReader.Read),
 	)
 
+	if err := refresher.RecoverPending(ctx); err != nil {
+		return fmt.Errorf("read route recovery state: %w", err)
+	}
 	if err := refresher.Refresh(ctx); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil

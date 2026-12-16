@@ -20,15 +20,25 @@ func NewStore(db *sql.DB) *Store {
 }
 
 func (s *Store) Create(ctx context.Context, policy Policy) (Policy, error) {
-	if err := validate(policy); err != nil {
-		return Policy{}, err
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Policy{}, fmt.Errorf("begin route policy create: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	saved, err := s.createTx(ctx, tx, policy)
+	if err != nil {
+		return Policy{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Policy{}, fmt.Errorf("commit route policy create: %w", err)
+	}
+	return saved, nil
+}
+
+func (s *Store) createTx(ctx context.Context, tx *sql.Tx, policy Policy) (Policy, error) {
+	if err := validate(policy); err != nil {
+		return Policy{}, err
+	}
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO route_policies (server_uuid, primary_hostname, excluded, server_configuration)
@@ -41,9 +51,6 @@ func (s *Store) Create(ctx context.Context, policy Policy) (Policy, error) {
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT revision FROM route_policies WHERE server_uuid=?`, policy.ServerUUID).Scan(&policy.Revision); err != nil {
 		return Policy{}, fmt.Errorf("read created policy revision: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return Policy{}, fmt.Errorf("commit route policy create: %w", err)
 	}
 
 	return normalizedPolicy(policy), nil
@@ -89,7 +96,14 @@ func (s *Store) Get(ctx context.Context, serverUUID string) (Policy, error) {
 }
 
 func (s *Store) List(ctx context.Context) ([]Policy, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	return ListTx(ctx, s.db)
+}
+
+// ListTx reads the canonical policy ordering within an existing transaction.
+func ListTx(ctx context.Context, reader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) ([]Policy, error) {
+	rows, err := reader.QueryContext(ctx, `
 		SELECT p.server_uuid, p.primary_hostname, p.excluded, p.revision, p.server_configuration, a.hostname
 		FROM route_policies p LEFT JOIN route_policy_aliases a USING (server_uuid)
 		ORDER BY p.server_uuid, a.hostname
@@ -133,18 +147,28 @@ func (s *Store) UpdateServer(ctx context.Context, policy Policy, expectedRevisio
 }
 
 func (s *Store) update(ctx context.Context, policy Policy, expectedRevision int64, manageServer bool) (Policy, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Policy{}, fmt.Errorf("begin route policy update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	saved, err := s.updateTx(ctx, tx, policy, expectedRevision, manageServer)
+	if err != nil {
+		return Policy{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Policy{}, fmt.Errorf("commit route policy update: %w", err)
+	}
+	return saved, nil
+}
+
+func (s *Store) updateTx(ctx context.Context, tx *sql.Tx, policy Policy, expectedRevision int64, manageServer bool) (Policy, error) {
 	if err := validate(policy); err != nil {
 		return Policy{}, err
 	}
 	if expectedRevision <= 0 {
 		return Policy{}, fmt.Errorf("update route policy: %w", ErrInvalid)
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Policy{}, fmt.Errorf("begin route policy update: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
 
 	result, err := tx.ExecContext(ctx, `
 		UPDATE route_policies
@@ -172,9 +196,6 @@ func (s *Store) update(ctx context.Context, policy Policy, expectedRevision int6
 	if err := replaceAliases(ctx, tx, policy.ServerUUID, policy.Aliases); err != nil {
 		return Policy{}, err
 	}
-	if err := tx.Commit(); err != nil {
-		return Policy{}, fmt.Errorf("commit route policy update: %w", err)
-	}
 
 	policy.Revision = expectedRevision + 1
 	return normalizedPolicy(policy), nil
@@ -189,19 +210,28 @@ func (s *Store) DeleteServer(ctx context.Context, serverUUID string, expectedRev
 }
 
 func (s *Store) delete(ctx context.Context, serverUUID string, expectedRevision int64, manageServer bool) error {
-	if strings.TrimSpace(serverUUID) == "" || expectedRevision <= 0 {
-		return fmt.Errorf("delete route policy: %w", ErrInvalid)
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin route policy delete: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := s.deleteTx(ctx, tx, serverUUID, expectedRevision, manageServer); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit route policy delete: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) deleteTx(ctx context.Context, tx *sql.Tx, serverUUID string, expectedRevision int64, manageServer bool) error {
+	if strings.TrimSpace(serverUUID) == "" || expectedRevision <= 0 {
+		return fmt.Errorf("delete route policy: %w", ErrInvalid)
+	}
 
 	var revision int64
 	var configuration sql.NullString
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		SELECT revision, server_configuration FROM route_policies WHERE server_uuid = ?
 	`, serverUUID).Scan(&revision, &configuration)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -223,9 +253,7 @@ func (s *Store) delete(ctx context.Context, serverUUID string, expectedRevision 
 	`, serverUUID); err != nil {
 		return fmt.Errorf("delete route policy: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit route policy delete: %w", err)
-	}
+
 	return nil
 }
 
@@ -331,4 +359,33 @@ func normalizedPolicy(policy Policy) Policy {
 	policy.Aliases = append([]string{}, policy.Aliases...)
 	slices.Sort(policy.Aliases)
 	return policy
+}
+
+// ChangeServer atomically applies one policy and its durable recovery metadata.
+// The callback performs only SQL on the supplied transaction.
+func (s *Store) ChangeServer(ctx context.Context, policy Policy, revision int64, remove bool, save func(*sql.Tx) error) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var saved Policy
+	switch {
+	case remove:
+		err = s.deleteTx(ctx, tx, policy.ServerUUID, revision, true)
+	case revision == 0:
+		saved, err = s.createTx(ctx, tx, policy)
+	default:
+		saved, err = s.updateTx(ctx, tx, policy, revision, true)
+	}
+	if err != nil {
+		return 0, err
+	}
+	if err := save(tx); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return saved.Revision, nil
 }

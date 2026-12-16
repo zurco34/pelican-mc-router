@@ -144,6 +144,8 @@ func (s *Server) changeConfiguration(preview, bootstrap bool) http.HandlerFunc {
 }
 func configurationError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, appRuntime.ErrRecoveryRequired):
+		writeJSONError(w, http.StatusConflict, "Route recovery required. Restore backend connectivity and reconcile from Overview.")
 	case errors.Is(err, management.ErrConflict), errors.Is(err, management.ErrPreview):
 		writeJSONError(w, 409, "Configuration or route preview changed. Reload and preview again.")
 	case errors.Is(err, management.ErrInvalid):

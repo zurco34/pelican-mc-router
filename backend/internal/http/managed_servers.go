@@ -86,6 +86,8 @@ type serverChangeRequest struct {
 }
 
 type serverChangeResponse struct {
+	Status   string          `json:"status"`
+	Degraded bool            `json:"degraded"`
 	ID       string          `json:"id"`
 	Revision int64           `json:"revision"`
 	Routes   []routeResponse `json:"routes"`
@@ -123,7 +125,7 @@ func (s *Server) changeServer(preview bool) http.HandlerFunc {
 			return
 		}
 		result, err := s.managedServers.Change(r.Context(), runtime.ServerChange{
-			ID: id, Mode: request.Mode, Revision: *request.Revision, PrimaryHostname: request.PrimaryHostname, Aliases: request.Aliases,
+			ID: id, RequestID: r.Header.Get("Idempotency-Key"), Mode: request.Mode, Revision: *request.Revision, PrimaryHostname: request.PrimaryHostname, Aliases: request.Aliases,
 			Configuration: routepolicy.ServerConfiguration{LinkedUUID: request.LinkedUUID, Name: request.Name, BackendHost: request.BackendHost, BackendPort: request.BackendPort,
 				AllocationID: request.AllocationID, ForceMinecraft: request.ForceMinecraft, Disabled: request.Disabled},
 		}, preview)
@@ -142,12 +144,14 @@ func (s *Server) changeServer(preview bool) http.HandlerFunc {
 		if id == "" && !preview {
 			status = http.StatusCreated
 		}
-		writeJSON(w, status, serverChangeResponse{ID: result.ID, Revision: result.Revision, Routes: routesResponseFor(result.Routes)})
+		writeJSON(w, status, serverChangeResponse{ID: result.ID, Revision: result.Revision, Routes: routesResponseFor(result.Routes), Status: result.Status, Degraded: result.Degraded})
 	}
 }
 
 func writeServerChangeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, runtime.ErrRecoveryRequired):
+		writeJSONError(w, http.StatusConflict, "Route recovery required. Restore backend connectivity and reconcile from Overview.")
 	case errors.Is(err, discovery.ErrServerUnresolved):
 		writeJSONError(w, http.StatusConflict, "Server remains unresolved. Check its classification, destination, link and duplicate registrations on the Discovery page.")
 	case errors.Is(err, routepolicy.ErrInvalid), errors.Is(err, discovery.ErrAllocationNotAssigned):

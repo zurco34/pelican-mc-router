@@ -300,8 +300,15 @@ func TestOpenAPIManagedServerResponseSchemas(t *testing.T) {
 			if method == http.MethodGet {
 				continue
 			}
-			if len(operation.Parameters) != 1 || operation.Parameters[0].Value.Name != dashboardCSRFHeader || !operation.Parameters[0].Value.Required {
+			count := 1
+			if path == "/api/v1/server-configurations" {
+				count = 2
+			}
+			if len(operation.Parameters) != count || operation.Parameters[0].Value.Name != dashboardCSRFHeader || !operation.Parameters[0].Value.Required {
 				t.Fatal("mutation CSRF contract missing")
+			}
+			if count == 2 && (operation.Parameters[1].Value.Name != "Idempotency-Key" || operation.Parameters[1].Value.Required) {
+				t.Fatal("registration retry contract missing")
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-// Package dashboard provides read-only data for the future operator dashboard.
+// Package dashboard provides read-only data for the operator dashboard.
 package dashboard
 
 import (
@@ -32,6 +32,7 @@ type Snapshot struct {
 }
 
 type Reconciliation struct {
+	RecoveryRequired    bool
 	InProgress          bool
 	LastOutcome         *string
 	LastStartedAt       *time.Time
@@ -76,7 +77,7 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 }
 
 func readyFor(completed bool, status runtime.ReconciliationStatus) bool {
-	return completed && status.LastOutcome != nil &&
+	return completed && !status.RecoveryRequired && status.LastOutcome != nil &&
 		*status.LastOutcome == runtime.ReconciliationOutcomeSuccess
 }
 
@@ -84,6 +85,9 @@ func readinessReasonFor(
 	completed bool,
 	status runtime.ReconciliationStatus,
 ) string {
+	if status.RecoveryRequired {
+		return "recovery_required"
+	}
 	if !completed {
 		return "setup_incomplete"
 	}
@@ -103,6 +107,7 @@ func readinessReasonFor(
 
 func reconciliationFrom(status runtime.ReconciliationStatus) Reconciliation {
 	return Reconciliation{
+		RecoveryRequired:    status.RecoveryRequired,
 		InProgress:          status.InProgress,
 		LastOutcome:         outcome(status.LastOutcome),
 		LastStartedAt:       copyTime(status.LastStartedAt),

@@ -17,6 +17,7 @@ const (
 
 // ReconciliationStatus is a read-only snapshot of refresh activity.
 type ReconciliationStatus struct {
+	RecoveryRequired    bool
 	InProgress          bool
 	LastOutcome         *ReconciliationOutcome
 	LastStartedAt       *time.Time
@@ -170,4 +171,10 @@ func copyString(value *string) *string {
 
 	copy := *value
 	return &copy
+}
+
+func (t *ReconciliationTracker) setRecoveryRequired(required bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status.RecoveryRequired = required
 }

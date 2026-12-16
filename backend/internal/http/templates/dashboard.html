@@ -67,6 +67,9 @@
       {{end}}
     </aside>
     <main id="main" tabindex="-1">
+      {{if and .Reconciliation.RecoveryRequired (not .Reconciliation.InProgress)}}
+        <p class="notice" role="alert"><strong>Route recovery required.</strong> Check routing backend connectivity and reconcile from the Overview page. Review any ownership conflicts before retrying configuration changes.</p>
+      {{end}}
       {{if .StatusUnavailable}}
         <section class="card empty"><h1>Service error: dashboard status unavailable</h1><p>Try reloading this page in a moment.</p></section>
       {{else if eq .Page "setup"}}{{template "setup" .}}

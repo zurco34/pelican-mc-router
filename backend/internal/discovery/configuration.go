@@ -69,9 +69,15 @@ type Store struct{ db *sql.DB }
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Load(ctx context.Context) (Settings, error) {
+	return LoadTx(ctx, s.db)
+}
+
+func LoadTx(ctx context.Context, reader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (Settings, error) {
 	var cfg Settings
 	var data string
-	if err := s.db.QueryRowContext(ctx, "SELECT revision,configuration FROM discovery_configuration WHERE singleton=1").Scan(&cfg.Revision, &data); err != nil {
+	if err := reader.QueryRowContext(ctx, "SELECT revision,configuration FROM discovery_configuration WHERE singleton=1").Scan(&cfg.Revision, &data); err != nil {
 		return cfg, fmt.Errorf("load discovery rules: %w", err)
 	}
 	if err := json.Unmarshal([]byte(data), &cfg.Configuration); err != nil {

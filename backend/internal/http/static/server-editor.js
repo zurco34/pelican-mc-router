@@ -17,6 +17,7 @@
   const endpoint = "/api/v1/server-configurations";
   let configurations = new Map();
   let approvedDraft;
+  let registrationKey;
 
   function invalidate() {
     approvedDraft = undefined;
@@ -127,11 +128,15 @@
     fieldset.disabled = true;
     status.textContent = previewing ? "Planning routes…" : "Applying server configuration…";
     try {
+      const headers = { "Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1" };
+      if (!id && !previewing) {
+        if (registrationKey) headers["Idempotency-Key"] = registrationKey;
+      }
       const response = await fetch(path, {
         method: id && !previewing ? "PUT" : "POST",
         mode: "same-origin",
         redirect: "error",
-        headers: { "Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1" },
+        headers,
         body
       });
       const data = await response.json();
@@ -141,6 +146,7 @@
         return;
       }
       if (previewing) {
+        if (!id && data.id?.startsWith("manual-")) registrationKey ??= data.id.slice(7);
         list.replaceChildren();
         for (const route of data.routes) {
           const row = document.createElement("li");
@@ -154,7 +160,20 @@
         preview.open = true;
         approvedDraft = draft;
         apply.disabled = false;
-        status.textContent = "Preview ready. Apply changes to save and reconcile.";
+        status.textContent = data.degraded
+          ? "Preview uses cached Pelican inventory. Only this independent server will change."
+          : "Preview ready. Apply changes to save and reconcile.";
+      } else if (data.status === "applied_with_recovery_warning" || data.degraded) {
+        invalidate();
+        registrationKey = undefined;
+        fieldset.dataset.saved = "true";
+        status.textContent = data.status === "applied_with_recovery_warning"
+          ? "Server configuration applied. Route recovery data could not be saved. Reconcile from Overview."
+          : "Server configuration applied using cached inventory. Pelican discovery remains degraded.";
+        const link = document.createElement("a");
+        link.href = "/dashboard/servers";
+        link.textContent = " View saved servers";
+        status.append(link);
       } else {
         location.assign(mode === "delete" || mode === "automatic" ? "/dashboard/servers" : "/dashboard/servers/" + encodeURIComponent(data.id));
       }
@@ -162,7 +181,7 @@
       invalidate();
       status.textContent = "Could not confirm the request. Reload and check the saved configuration.";
     } finally {
-      fieldset.disabled = false;
+      fieldset.disabled = fieldset.dataset.saved === "true";
     }
   });
 })();

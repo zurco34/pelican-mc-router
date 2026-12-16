@@ -548,6 +548,7 @@ type readiness struct {
 }
 
 type reconciliationStatusResponse struct {
+	RecoveryRequired    bool                 `json:"recovery_required,omitempty"`
 	InProgress          bool                 `json:"in_progress"`
 	LastOutcome         *string              `json:"last_outcome"`
 	LastStartedAt       *string              `json:"last_started_at"`
@@ -579,6 +580,9 @@ func readinessFor(
 	completed bool,
 	status runtime.ReconciliationStatus,
 ) readiness {
+	if status.RecoveryRequired {
+		return readiness{Reason: "recovery_required"}
+	}
 	if !completed {
 		return readiness{Reason: "setup_incomplete"}
 	}
@@ -639,6 +643,7 @@ func reconciliationResponse(
 	status runtime.ReconciliationStatus,
 ) reconciliationStatusResponse {
 	return reconciliationStatusResponse{
+		RecoveryRequired:    status.RecoveryRequired,
 		InProgress:          status.InProgress,
 		LastOutcome:         outcomeString(status.LastOutcome),
 		LastStartedAt:       timestampString(status.LastStartedAt),

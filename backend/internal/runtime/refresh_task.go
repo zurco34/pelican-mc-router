@@ -128,6 +128,18 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		return fmt.Errorf("build runtime services: %w", err)
 	}
 	if routingService == nil {
+		if r.tracker.Snapshot().RecoveryRequired && r.synchronizer != nil {
+			stats, err := synchronizeRoutes(ctx, r.synchronizer, emptyRouteSource{})
+			if err == nil {
+				err = r.finishRouteWrite(ctx)
+			}
+			if err != nil {
+				r.tracker.CompleteRouteSynchronizationFailure(stats)
+				r.observe()
+				r.record(ctx)
+				return errors.Join(ErrRecoveryRequired, err)
+			}
+		}
 		r.publishedRoutes = nil
 		r.manager.Set(nil, nil)
 		r.tracker.CompleteNotConfigured()
@@ -135,17 +147,23 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 		r.record(ctx)
 		return nil
 	}
+	var hasRecoverySnapshot bool
 	// A partial first scan needs the same last-known-good facts as a later
 	// scan. Seed without backend writes so confirmed fresh facts still decide
 	// the first synchronization, including suspension and deletion.
 	if inventory, ok := discoveryService.(*Inventory); ok && r.manager.Discovery() == nil {
 		if saved, err := r.loadSavedInventory(ctx); err == nil {
+			hasRecoverySnapshot = true
 			inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
 		}
 	}
 	source, desired, err := r.prepareRoutes(ctx, discoveryService, routingService)
 	if inventory, ok := discoveryService.(*Inventory); ok && inventory.Report().State != "" {
-		r.setReport(inventory.Report())
+		report := inventory.Report()
+		r.setReport(report)
+		if report.State != "complete" && r.tracker.Snapshot().RecoveryRequired && !hasRecoverySnapshot && r.manager.Routing() == nil {
+			err = errors.Join(err, ErrRecoveryRequired)
+		}
 	}
 	if err != nil {
 		r.tracker.CompleteRuntimeBuildFailure()
@@ -156,23 +174,21 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 
 	result := router.ReconciliationResult{}
 	if r.synchronizer != nil {
+		if err := r.startRouteWrite(ctx, true); err != nil {
+			r.tracker.CompleteInventoryPersistenceFailure(result)
+			r.observe()
+			r.record(ctx)
+			return err
+		}
 		result, err = synchronizeRoutes(ctx, r.synchronizer, source)
 		if err != nil {
-			if _, production := r.synchronizer.(*router.Synchronizer); production && r.manager.Routing() != nil && !errors.Is(err, router.ErrUnownedRoute) {
-				cleanup, cancel := context.WithTimeout(context.Background(), activationCompensationTimeout)
-				_, restoreErr := synchronizeRoutes(cleanup, r.synchronizer, fixedRoutes(r.publishedRoutes))
-				cancel()
-				if restoreErr != nil {
-					err = errors.Join(err, fmt.Errorf("restore published routes: %w", restoreErr))
-				}
+			if _, production := r.synchronizer.(*router.Synchronizer); production && r.manager.Routing() != nil {
+				err = r.compensateRoutes(err, r.publishedRoutes)
 			}
 			r.tracker.CompleteRouteSynchronizationFailure(result)
 			r.observe()
 			r.record(ctx)
-			return fmt.Errorf(
-				"synchronize routes: %w",
-				err,
-			)
+			return fmt.Errorf("synchronize routes: %w", err)
 		}
 	}
 
@@ -187,6 +203,12 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 			r.observe()
 			r.record(ctx)
 			return fmt.Errorf("persist inventory: %w", err)
+		}
+		if err := r.finishRouteWrite(ctx); err != nil {
+			r.tracker.CompleteInventoryPersistenceFailure(result)
+			r.observe()
+			r.record(ctx)
+			return err
 		}
 		if report := inventory.Report(); report.State == "partial" {
 			r.tracker.CompleteDiscoveryIncomplete(result)
@@ -282,7 +304,8 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 			var restoreErr error
 			restore, restoreErr = r.previousRoutingService(cleanup)
 			if restoreErr != nil {
-				return errors.Join(primary, fmt.Errorf("build compensation runtime: %w", restoreErr))
+				r.tracker.setRecoveryRequired(true)
+				return errors.Join(primary, ErrRecoveryRequired, fmt.Errorf("build compensation runtime: %w", restoreErr))
 			}
 		}
 		if restore == nil {
@@ -290,11 +313,18 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 		}
 
 		if _, err := synchronizeRoutes(cleanup, r.synchronizer, restore); err != nil {
-			return errors.Join(primary, fmt.Errorf("compensate candidate activation: %w", err))
+			r.tracker.setRecoveryRequired(true)
+			return errors.Join(primary, ErrRecoveryRequired, fmt.Errorf("compensate candidate activation: %w", err))
+		}
+		if err := r.finishRouteWrite(cleanup); err != nil {
+			return errors.Join(primary, ErrRecoveryRequired, err)
 		}
 		return primary
 	}
 	if r.synchronizer != nil {
+		if err := r.startRouteWrite(ctx, false); err != nil {
+			return router.ReconciliationResult{}, err
+		}
 		synchronizationAttempted = true
 		result, err := synchronizeRoutes(ctx, r.synchronizer, source)
 		if err != nil {
@@ -313,6 +343,9 @@ func (r *RefreshTask) activateLocked(ctx context.Context, value settings.Setting
 			if err := r.saveInventory(ctx, inventory, desired); err != nil {
 				return result, fmt.Errorf("persist activated inventory: %w", err)
 			}
+		}
+		if err := r.finishRouteWrite(ctx); err != nil {
+			return result, err
 		}
 		return result, nil
 	}

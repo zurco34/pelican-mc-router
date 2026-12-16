@@ -236,6 +236,9 @@ func (m *ConfigurationManager) Change(ctx context.Context, change management.Cha
 	if r.synchronizer == nil {
 		return ConfigurationResult{}, errors.New("routing backend unavailable")
 	}
+	if r.tracker.Snapshot().RecoveryRequired {
+		return ConfigurationResult{}, ErrRecoveryRequired
+	}
 	if err := m.store.Mark(ctx, "pending"); err != nil {
 		return ConfigurationResult{}, err
 	}
@@ -243,7 +246,9 @@ func (m *ConfigurationManager) Change(ctx context.Context, change management.Cha
 		if returned != nil {
 			bounded, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			_ = m.store.Mark(bounded, "failed")
+			if err := m.store.Mark(bounded, "failed"); err != nil {
+				returned = errors.Join(returned, fmt.Errorf("record failed configuration: %w", err))
+			}
 		}
 	}()
 	generation := ""
@@ -253,20 +258,18 @@ func (m *ConfigurationManager) Change(ctx context.Context, change management.Cha
 			return ConfigurationResult{}, err
 		}
 	}
+	if err := r.startRouteWrite(ctx, false); err != nil {
+		return ConfigurationResult{}, err
+	}
 	r.tracker.Start()
 	r.observe()
 	changes, err := synchronizeRoutes(ctx, r.synchronizer, fixedRoutes(routes))
-	compensate := func() {
-		bounded, cancel := context.WithTimeout(context.Background(), activationCompensationTimeout)
-		defer cancel()
-		_, _ = synchronizeRoutes(bounded, r.synchronizer, fixedRoutes(r.publishedRoutes))
-	}
 	if err != nil {
-		compensate()
+		err = r.compensateRoutes(err, r.publishedRoutes)
 		r.tracker.CompleteRouteSynchronizationFailure(changes)
 		r.observe()
 		r.record(ctx)
-		return ConfigurationResult{}, errors.New("backend synchronization failed; previous settings retained")
+		return ConfigurationResult{}, fmt.Errorf("backend synchronization failed; previous settings retained: %w", err)
 	}
 	if err := m.store.Commit(ctx, change.Configuration.Options, revision, func(tx *sql.Tx) error {
 		if err := ctx.Err(); err != nil {
@@ -284,19 +287,26 @@ func (m *ConfigurationManager) Change(ctx context.Context, change management.Cha
 		if err := m.policies.ReplaceTx(ctx, tx, policies); err != nil {
 			return err
 		}
-		return m.discovery.ReplaceTx(ctx, tx, change.Configuration.Discovery)
+		if err := m.discovery.ReplaceTx(ctx, tx, change.Configuration.Discovery); err != nil {
+			return err
+		}
+		if r.snapshots != nil {
+			return r.commitSnapshot(ctx, tx, candidate.PelicanURL+"\x00"+candidate.RouterDomain, inventory, routes)
+		}
+		return nil
 	}); err != nil {
-		compensate()
+		err = r.compensateRoutes(err, r.publishedRoutes)
 		r.tracker.CompleteRuntimeBuildFailure()
 		r.observe()
 		r.record(ctx)
-		return ConfigurationResult{}, errors.New("configuration persistence failed; previous settings retained")
+		return ConfigurationResult{}, fmt.Errorf("configuration persistence failed; previous settings retained: %w", err)
 	}
 	r.publishedRoutes = routes
 	r.manager.Set(inventory, live)
 	r.setReport(inventory.Report())
 	result.Status = "applied"
-	result.RecoverySnapshot = r.saveInventory(ctx, inventory, routes) == nil
+	result.RecoverySnapshot = true
+	r.tracker.setRecoveryRequired(false)
 	if result.RecoverySnapshot {
 		r.tracker.CompleteSuccess(changes)
 	} else {
