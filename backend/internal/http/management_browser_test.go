@@ -94,7 +94,7 @@ func TestManagementBrowser(t *testing.T) {
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "v1.6.0-dev", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {

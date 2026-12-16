@@ -163,3 +163,26 @@ lifecycle remain separate gates. Do not point any fixture at production state.
 10000 servers. Measurements describe the local host only. The concurrent status
 mutation regression and real OIDC/JWKS signature/claim matrix run in ordinary
 `go test -race ./...` without external identity providers.
+
+## v2.0.0 release acceptance
+
+`python3 -m unittest discover -s scripts/testing -p 'test_*.py' -v` checks source
+binding, wrong branches/revisions/events, pending/failed/cancelled/latest retry
+results, API outages, immutable tags and image version reuse. Publication stops
+before tag/release creation when platform/runtime or digest validation fails.
+Actionlint validates workflow syntax, permissions and reusable publication.
+
+Release Container boots each actual production platform after its multiarch
+build. `scripts/image-smoke-test.py` verifies OCI version/revision/architecture,
+UID 10001, read-only root, actual zero effective/permitted/bounding capabilities,
+no-new-privileges, liveness, unconfigured readiness, setup CSP/no-store and
+fail-closed management. Its writable tmpfs is disposable test state, not the
+production persistent volume. Promotion runs these checks again before pushing
+and against the registry digest afterward. Local native smoke uses rootless
+Podman; Docker/QEMU executes both architectures in CI.
+
+The current screenshot set under `docs/screenshots/v2.0.0` is produced by all
+four browser workflows and their existing screenshot environment variables.
+Go/browser tests still use synthetic credentials and separate private loopback
+fixtures; no production deployment or live panel credentials are required.
+See [release procedure](RELEASING.md) and [v2 checklist](milestones/v2.0.0-release.md).

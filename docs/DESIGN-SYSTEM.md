@@ -74,3 +74,13 @@ table presentation. The report always names the control-plane probe boundary.
 ## Complete management flows
 
 Settings, Activity, About and Setup share the embedded shell, theme restoration and focus styles. Forms distinguish preview, pending, applied and failed outcomes. Confirmations precede full configuration application. Viewer pages omit mutation controls. Imports load a candidate for review; exports explicitly exclude secrets. Live feedback uses textContent and status regions. Mobile forms use a single column and history tables reuse responsive rows.
+
+## v2.0.0 screenshots
+
+Current [Chromium screenshots](screenshots/v2.0.0/) cover Overview (light/dark),
+Servers (light/dark/mobile), Details, Routes, the server editor (light/dark),
+Discovery (light/dark), Diagnostics (light/dark), Settings (light/dark), Activity,
+About and empty mounted-token setup. These show real production handlers with
+synthetic data and explicit `2.0.0-fixture` metadata. They are not generated
+mockups and do not assert reachability beyond the fixture evidence displayed.
+Historical milestone screenshots remain available for comparison.

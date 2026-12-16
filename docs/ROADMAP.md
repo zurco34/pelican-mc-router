@@ -8,7 +8,8 @@ The v1.3.0 milestone is approved and merged through [PR #125](https://github.com
 The v1.4.0 milestone is approved and merged through [PR #126](https://github.com/zurco34/pelican-mc-router/pull/126).
 The v1.5.0 milestone is approved and merged through [PR #127](https://github.com/zurco34/pelican-mc-router/pull/127).
 The v1.6.0 milestone is approved and merged through [PR #128](https://github.com/zurco34/pelican-mc-router/pull/128).
-The v1.7.0 candidate is complete and ready for review in [PR #129](https://github.com/zurco34/pelican-mc-router/pull/129). All implementation workflows passed; delivery evidence is recorded in its checklist.
+The v1.7.0 milestone is approved and merged through [PR #129](https://github.com/zurco34/pelican-mc-router/pull/129).
+The user authorized completion, merge and release of v2.0.0 after validation. Its checklist tracks preparation; publication evidence is recorded in the release workflow and artifact manifest.
 A checkmark indicates completed implementation and validation. See the
 changelog for published releases. Later milestones remain gated.
 

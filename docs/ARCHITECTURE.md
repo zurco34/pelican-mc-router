@@ -396,3 +396,12 @@ pointer-valued status field. Offline recovery uses SQLite snapshot semantics
 with verification and sync rather than copying a main file without its WAL.
 See [ADR-0014](adr/ADR-0014-production-hardening.md) and
 [verification evidence](HARDENING.md). No package boundary or schema changes.
+
+## v2.0.0 release contract
+
+The runtime architecture and package boundaries remain unchanged. Product
+version 2.0.0 retains `/api/v1` and export schema 1, with SQLite migrations through
+0011. Release delivery is source-bound and gated by main CI, actual image boots
+on both supported architectures, registry digest/metadata verification and
+immutable annotated tags. [ADR-0015](adr/ADR-0015-source-bound-release-promotion.md)
+defines the approval boundary; [RELEASING](RELEASING.md) defines operations.

@@ -1,0 +1,113 @@
+name: Promote approved release
+
+on:
+  workflow_run:
+    workflows: [Backend CI, Container CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: approved-release-promotion
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      eligible: ${{ steps.gate.outputs.eligible }}
+      version: ${{ steps.gate.outputs.version }}
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - name: Require explicit source-bound intent and successful main CI
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: python3 scripts/release_gate.py
+
+  publish:
+    needs: authorize
+    if: needs.authorize.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+      attestations: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: ${{ needs.authorize.outputs.sha }}
+      RELEASE_VERSION: ${{ needs.authorize.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Recheck source, CI and immutable registry state
+        id: existing
+        run: python3 scripts/release_publish.py prepare
+      - name: Validate production metadata and runtime before publishing
+        if: steps.existing.outputs.needs_build == 'true'
+        run: |
+          set -euo pipefail
+          for platform in linux/amd64 linux/arm64; do
+            image="pelican-mc-router:release-${platform#linux/}"
+            docker buildx build --platform "$platform" --load --tag "$image" \
+              --file docker/Dockerfile --build-arg VERSION="$RELEASE_VERSION" \
+              --build-arg REVISION="$RELEASE_SHA" .
+            python3 scripts/image-smoke-test.py --image "$image" --version "$RELEASE_VERSION" \
+              --revision "$RELEASE_SHA" --platform "$platform"
+          done
+      - name: Build versioned production images
+        if: steps.existing.outputs.needs_build == 'true'
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository }}:${{ env.RELEASE_VERSION }}
+          build-args: |
+            VERSION=${{ env.RELEASE_VERSION }}
+            REVISION=${{ env.RELEASE_SHA }}
+          provenance: false
+          sbom: true
+          cache-from: type=gha,scope=release-container
+          cache-to: type=gha,mode=max,scope=release-container
+      - name: Attest production image
+        if: steps.existing.outputs.needs_build == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Verify both published platforms before creating tag and GitHub release
+        env:
+          RELEASE_DIGEST: ${{ steps.build.outputs.digest || steps.existing.outputs.digest }}
+        run: python3 scripts/release_publish.py finish
