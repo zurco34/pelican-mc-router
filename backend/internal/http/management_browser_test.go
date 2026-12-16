@@ -27,6 +27,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
@@ -55,6 +56,8 @@ func TestManagementBrowser(t *testing.T) {
 		}
 	}))
 	defer panel.Close()
+	secondary := httptest.NewServer(panel.Config.Handler)
+	defer secondary.Close()
 	path := filepath.Join(t.TempDir(), "management.db")
 	db, err := sqlite.Open(sqlite.Config{Path: path})
 	if err != nil {
@@ -83,13 +86,14 @@ func TestManagementBrowser(t *testing.T) {
 		}
 		return []byte("fixture-pelican-value"), nil
 	})).WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(history))
+	refresh.WithPanels(panels.NewStore(db))
 	destinations, err := router.NewDestinationPolicy("192.0.2.0/24", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	servers := runtime.NewManagedServers(refresh, policies, destinations)
 	factory := pelican.TransportFactory(func(_ context.Context, url string) (http.RoundTripper, error) {
-		if url != panel.URL {
+		if url != panel.URL && url != secondary.URL {
 			return nil, management.ErrPanelPolicy
 		}
 		return http.DefaultTransport.(*http.Transport).Clone(), nil
@@ -142,7 +146,7 @@ func TestManagementBrowser(t *testing.T) {
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithPublicStatus(publisher).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithPublicStatus(publisher).WithPanels(refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {
@@ -156,7 +160,7 @@ func TestManagementBrowser(t *testing.T) {
 	defer bootstrapServer.Close()
 	defer operator.Close()
 	defer viewer.Close()
-	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL, webhook.URL+"/fixture-hook")
+	command := exec.CommandContext(t.Context(), "python3", filepath.Join("..", "..", "..", "tests", "browser", "management.py"), bootstrapServer.URL, operator.URL, viewer.URL, panel.URL, webhook.URL+"/fixture-hook", secondary.URL)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	if err := command.Run(); err != nil {
 		t.Fatal(err)

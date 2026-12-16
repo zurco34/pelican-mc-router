@@ -60,7 +60,11 @@ func (p *Planner) Plan(
 			continue
 		}
 
-		primary := buildHostname(server, p.domain)
+		domain := p.domain
+		if server.BaseDomain != "" {
+			domain = server.BaseDomain
+		}
+		primary := buildHostname(server, domain)
 		if hasPolicy && policy.PrimaryHostname != "" {
 			primary = policy.PrimaryHostname
 		}

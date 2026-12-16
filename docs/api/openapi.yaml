@@ -349,6 +349,90 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /dashboard/panels:
+    get:
+      operationId: dashboardPelicanPanels
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/panels:
+    get:
+      operationId: listPelicanPanels
+      security: [{oidcBearer: []}]
+      responses:
+        '200':
+          description: Private panel configuration and discovery status with credentials omitted
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/PanelView'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePelicanPanel
+      description: Requires an operator. Use an empty ID and revision zero to create a panel.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PanelChange'}
+      responses: &panelWriteResponses
+        '200':
+          description: Panel operation completed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PanelView'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/panels/test:
+    post:
+      operationId: testPelicanPanel
+      description: Requires an operator. Tests a proposed connection without saving it.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PanelChange'}
+      responses: *panelWriteResponses
+  /api/v1/panels/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+    delete:
+      operationId: removePelicanPanel
+      description: Requires an operator. The additional panel must be disabled and have no linked manual registrations.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              additionalProperties: false
+              properties:
+                revision: {type: integer, minimum: 1}
+      responses:
+        '204': {description: Disabled panel removed}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /dashboard/dns:
     get:
       operationId: dashboardDNSManagement
@@ -1078,6 +1162,7 @@ components:
       required: [uuid, name, identifier, node_id, egg_id, allocation_id, state, reason, suspended, last_seen_at, stale, linked_uuid]
       properties:
         uuid: {type: string}
+        panel_id: {type: string}
         name: {type: string}
         identifier: {type: string}
         node_id: {type: integer}
@@ -1109,6 +1194,52 @@ components:
         authoritative: {type: boolean}
         entries: {type: array, items: {$ref: '#/components/schemas/DiscoveryEntry'}}
         eggs: {type: array, items: {$ref: '#/components/schemas/DiscoveryEgg'}}
+        panels:
+          type: array
+          items:
+            type: object
+            required: [id, state, attempted_at, last_success_at]
+            properties:
+              id: {type: string}
+              state: {type: string, enum: [complete, partial, failed]}
+              reason: {type: string}
+              attempted_at: {type: string, format: date-time}
+              last_success_at: {type: string, format: date-time}
+    PanelChange:
+      type: object
+      required: [id, revision, name, url, base_domain, enabled, discovery]
+      additionalProperties: false
+      properties:
+        id: {type: string, pattern: '^([a-f0-9]{32})?$'}
+        revision: {type: integer, minimum: 0}
+        name: {type: string, maxLength: 80}
+        url: {type: string, format: uri, maxLength: 2048}
+        base_domain: {type: string, maxLength: 249}
+        enabled: {type: boolean}
+        discovery: {$ref: '#/components/schemas/PanelDiscoveryConfiguration'}
+        api_key: {type: string, maxLength: 1024, writeOnly: true}
+    PanelView:
+      type: object
+      required: [id, revision, name, url, base_domain, enabled, discovery, status, last_attempt_at, last_complete_discovery, credentials_configured]
+      properties:
+        id: {type: string}
+        revision: {type: integer, minimum: 0}
+        name: {type: string, maxLength: 80}
+        url: {type: string, format: uri}
+        base_domain: {type: string}
+        enabled: {type: boolean}
+        discovery: {$ref: '#/components/schemas/PanelDiscoveryConfiguration'}
+        status: {type: string, enum: [connection_verified, pending, complete, partial, failed, disabled]}
+        reason: {type: string}
+        last_attempt_at: {type: string, format: date-time}
+        last_complete_discovery: {type: string, format: date-time}
+        credentials_configured: {type: boolean}
+    PanelDiscoveryConfiguration:
+      type: object
+      required: [egg_ids, node_fallbacks]
+      properties:
+        egg_ids: {type: array, maxItems: 256, uniqueItems: true, items: {type: integer, minimum: 1}}
+        node_fallbacks: {type: object, maxProperties: 256, additionalProperties: {type: string, maxLength: 253}}
     Discovery:
       type: object
       required: [report, settings]
@@ -1176,7 +1307,7 @@ components:
         revision: {type: integer, minimum: 0}
         routes: {type: array, items: {$ref: '#/components/schemas/Route'}}
     Inventory: {type: object, required: [available, plan_available, refreshed_at, servers, routes], properties: {available: {type: boolean}, plan_available: {type: boolean}, refreshed_at: {type: string, format: date-time}, servers: {type: array, items: {$ref: '#/components/schemas/InventoryServer'}}, routes: {type: array, items: {$ref: '#/components/schemas/InventoryRoute'}}}}
-    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}, stale: {type: boolean}, discovery_at: {type: string, format: date-time}}}
+    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {panel_id: {type: string}, panel_name: {type: string}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}, stale: {type: boolean}, discovery_at: {type: string, format: date-time}}}
     InventoryRoute: {type: object, required: [server_uuid, server_name, hostname, backend_host, backend_port], properties: {server_uuid: {type: string}, server_name: {type: string}, hostname: {type: string}, backend_host: {type: string}, backend_port: {type: integer}}}
     Error: {type: object, required: [error], properties: {error: {type: string}}}
     Readiness: {type: object, required: [ready, reason], properties: {ready: {type: boolean}, reason: {type: string, enum: [ready, setup_incomplete, reconciliation_pending, reconciliation_failed, recovery_required, status_unavailable]}}}
@@ -1186,7 +1317,7 @@ components:
     RouteChanges: {type: object, required: [desired, created, updated, deleted, changed], properties: {desired: {type: integer}, created: {type: integer}, updated: {type: integer}, deleted: {type: integer}, changed: {type: boolean}}}
     Reconciliation: {type: object, properties: {recovery_required: {type: boolean}, in_progress: {type: boolean}, last_outcome: {type: [string, 'null'], enum: [not_configured, success, failure, null]}, last_started_at: {type: [string, 'null'], format: date-time}, last_completed_at: {type: [string, 'null'], format: date-time}, last_success_at: {type: [string, 'null'], format: date-time}, last_duration_ms: {type: integer}, consecutive_failures: {type: integer}, last_error: {type: [string, 'null']}, route_changes: {$ref: '#/components/schemas/RouteChanges'}}}
     Status: {type: object, required: [build, setup_completed, ready, readiness_reason, reconciliation], properties: {build: {$ref: '#/components/schemas/Build'}, setup_completed: {type: boolean}, ready: {type: boolean}, readiness_reason: {type: string}, reconciliation: {$ref: '#/components/schemas/Reconciliation'}}}
-    Server: {type: object, required: [id, uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended], properties: {id: {type: integer}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, status: {type: [string, 'null']}}}
+    Server: {type: object, required: [id, uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended], properties: {panel_id: {type: string}, panel_name: {type: string}, base_domain: {type: string}, id: {type: integer}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, status: {type: [string, 'null']}}}
     Backend: {type: object, required: [host, port], properties: {host: {type: string}, port: {type: integer}}}
     Route: {type: object, required: [server_id, hostname, backend], properties: {server_id: {type: string}, hostname: {type: string}, backend: {$ref: '#/components/schemas/Backend'}}}
     Servers: {type: object, required: [servers], properties: {servers: {type: array, items: {$ref: '#/components/schemas/Server'}}}}

@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/zurco34/pelican-mc-router/internal/router"
@@ -11,14 +12,19 @@ import (
 // InventoryView joins discovered server facts with the desired route plan.
 // It never claims that a planned route is applied or that a server is online.
 type InventoryView struct {
-	Available     bool         `json:"available"`
-	PlanAvailable bool         `json:"plan_available"`
-	RefreshedAt   time.Time    `json:"refreshed_at"`
-	Servers       []ServerView `json:"servers"`
-	Routes        []RouteView  `json:"routes"`
+	Available     bool          `json:"available"`
+	PlanAvailable bool          `json:"plan_available"`
+	RefreshedAt   time.Time     `json:"refreshed_at"`
+	Servers       []ServerView  `json:"servers"`
+	Routes        []RouteView   `json:"routes"`
+	PanelChoices  []PanelChoice `json:"-"`
 }
 
+type PanelChoice struct{ ID, Name string }
+
 type ServerView struct {
+	PanelID      string    `json:"panel_id,omitempty"`
+	PanelName    string    `json:"panel_name,omitempty"`
 	Stale        bool      `json:"stale"`
 	DiscoveryAt  time.Time `json:"discovery_at"`
 	Mode         string    `json:"configuration_mode"`
@@ -58,6 +64,7 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 		Routes:  make([]RouteView, 0, len(plan.Routes)),
 	}
 	byServer := make(map[string][]router.Route)
+	panelNames := make(map[string]string)
 	if planAvailable {
 		for _, route := range plan.Routes {
 			byServer[route.ServerID] = append(byServer[route.ServerID], route)
@@ -65,6 +72,7 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 	}
 	for _, server := range servers {
 		row := ServerView{
+			PanelID: server.PanelID, PanelName: server.PanelName,
 			Mode:  server.ConfigurationMode,
 			Stale: server.Stale, DiscoveryAt: server.DiscoveryAt,
 			UUID: server.UUID, Identifier: server.Identifier, Name: server.Name,
@@ -75,6 +83,14 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 		if row.Mode == "" {
 			row.Mode = "automatic"
 		}
+		if row.PanelID == "" {
+			if row.Mode == "manual" {
+				row.PanelID, row.PanelName = "independent", "Independent"
+			} else {
+				row.PanelID, row.PanelName = "primary", "Primary panel"
+			}
+		}
+		panelNames[row.PanelID] = row.PanelName
 		excluded := plan.Excluded[server.UUID]
 		if plan.Excluded != nil {
 			row.Excluded = &excluded
@@ -107,5 +123,14 @@ func BuildInventory(servers []models.MinecraftServer, refreshedAt time.Time, pla
 		return view.Servers[i].Name < view.Servers[j].Name
 	})
 	sort.Slice(view.Routes, func(i, j int) bool { return view.Routes[i].Hostname < view.Routes[j].Hostname })
+	for id, name := range panelNames {
+		view.PanelChoices = append(view.PanelChoices, PanelChoice{ID: id, Name: name})
+	}
+	sort.Slice(view.PanelChoices, func(i, j int) bool {
+		if cmp := strings.Compare(view.PanelChoices[i].Name, view.PanelChoices[j].Name); cmp != 0 {
+			return cmp < 0
+		}
+		return view.PanelChoices[i].ID < view.PanelChoices[j].ID
+	})
 	return view
 }

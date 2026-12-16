@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
 	"github.com/zurco34/pelican-mc-router/pkg/models"
@@ -89,6 +90,7 @@ func (r *RefreshTask) DiscoveryReport() discovery.Report {
 func cloneReport(report discovery.Report) discovery.Report {
 	report.Entries = append([]discovery.Entry{}, report.Entries...)
 	report.Eggs = append([]discovery.Egg{}, report.Eggs...)
+	report.Panels = append([]discovery.PanelReport{}, report.Panels...)
 	report.Servers = nil
 	return report
 }
@@ -155,7 +157,23 @@ func (r *RefreshTask) fingerprint(ctx context.Context) (string, error) {
 		}
 		cfg = value
 	}
+	if r.panels != nil {
+		extra, err := r.panels.List(ctx)
+		if err != nil {
+			return "", err
+		}
+		cfg = panelFingerprint(cfg, extra)
+	}
 	return inventoryFingerprint(policies, cfg)
+}
+
+func panelFingerprint(rules any, extra []panels.Connection) any {
+	if len(extra) == 0 {
+		return rules
+	}
+	// Revisions watermark credentials and discovery changes without including
+	// credentials in the snapshot or its serialized inputs.
+	return []any{rules, extra}
 }
 
 func inventoryFingerprint(policies, cfg any) (string, error) {
@@ -269,6 +287,13 @@ func (r *RefreshTask) commitSnapshot(ctx context.Context, tx *sql.Tx, scope stri
 			return err
 		}
 		rules = settings
+	}
+	if r.panels != nil {
+		extra, err := panels.List(ctx, tx)
+		if err != nil {
+			return err
+		}
+		rules = panelFingerprint(rules, extra)
 	}
 	key, err := inventoryFingerprint(policies, rules)
 	if err != nil {

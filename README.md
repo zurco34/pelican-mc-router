@@ -70,6 +70,7 @@ and monitoring need their own explicit CIDR/DNS policies. Generated routes are
 | Installation, secrets, upgrade, verified backup/restore | [Deployment](docs/DEPLOYMENT.md) |
 | Deployment settings and live runtime options | [Configuration](docs/CONFIGURATION.md) |
 | Browser setup, Settings, import/export, activity | [Administration](docs/MANAGEMENT.md) |
+| Additional Pelican connections, panel inventory and outage isolation | [Multiple panels](docs/MULTIPLE-PANELS.md) |
 | Manual servers, overrides, aliases, linking, ownership | [Server management](docs/MANUAL-SERVERS.md) |
 | Custom eggs, ignored servers, fallbacks and stale inventory | [Discovery](docs/DISCOVERY.md) |
 | Availability, DNS/SRV, connectivity and routing evidence | [Diagnostics](docs/DIAGNOSTICS.md) |

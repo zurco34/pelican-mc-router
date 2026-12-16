@@ -22,6 +22,8 @@ const (
 	ActionDNSWrite
 	ActionDNSPreview
 	ActionPublicStatus
+	ActionPanelWrite
+	ActionPanelTest
 
 	actionCount
 )

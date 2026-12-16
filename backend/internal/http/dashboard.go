@@ -16,6 +16,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 )
 
@@ -26,6 +27,7 @@ type publicChoice struct {
 }
 
 type dashboardPageModel struct {
+	Panels                          []panels.View
 	PublicStatus                    publicstatus.Settings
 	PublicChoices                   []publicChoice
 	DNS                             dnsmanagement.Snapshot

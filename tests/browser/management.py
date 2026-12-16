@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-bootstrap, operator, viewer, panel, webhook = sys.argv[1:]
+bootstrap, operator, viewer, panel, webhook, secondary = sys.argv[1:]
 
 def capture(page, name):
     page.evaluate("window.scrollTo(0, 0)")
@@ -55,6 +55,36 @@ with sync_playwright() as driver:
     expect(page.get_by_role("heading", name="Pelican connection", exact=True)).to_be_visible()
     expect(page.locator('[name="pelican_api_key"]')).to_have_value("")
     assert "fixture-pelican-value" not in page.content()
+    page.goto(operator + "/dashboard/panels")
+    expect(page.get_by_role("heading", name="Pelican Panels")).to_be_visible()
+    page.get_by_role("button", name="Add panel").click()
+    panel_form = page.locator("#panel-form")
+    panel_form.locator('[name="panel_name"]').fill("Second panel")
+    panel_form.locator('[name="url"]').fill(secondary)
+    panel_form.locator('[name="api_key"]').fill("fixture-second-panel-key")
+    panel_form.locator('[name="base_domain"]').fill("second.example.test")
+    panel_form.get_by_role("button", name="Test connection").click()
+    expect(page.locator("#panel-message")).to_contain_text("permissions verified")
+    panel_form.get_by_role("button", name="Save panel").click()
+    expect(page.get_by_role("row").filter(has_text="Second panel")).to_contain_text("complete")
+    capture(page, "panels-dark")
+    assert "fixture-second-panel-key" not in page.content()
+    assert "fixture-second-panel-key" not in page.request.get(operator + "/api/v1/panels").text()
+    assert page.request.put(viewer + "/api/v1/panels", headers={"X-Pelican-MC-Router-CSRF":"1"}, data={}).status == 403
+    assert page.request.put(operator + "/api/v1/panels", data={}).status == 403
+    page.goto(operator + "/dashboard/servers")
+    page.locator("#inventory-panel").select_option(label="Second panel")
+    expect(page.locator("#visible-count")).to_have_text("1 of 2 servers")
+    expect(page.locator("table tbody tr:visible")).to_contain_text("automatic.second.example.test")
+    page.goto(operator + "/dashboard/panels")
+    page.get_by_role("button", name="Configure Second panel").click()
+    expect(panel_form.locator('[name="api_key"]')).to_have_value("")
+    panel_form.locator('[name="enabled"]').uncheck()
+    panel_form.get_by_role("button", name="Save panel").click()
+    expect(page.get_by_role("row").filter(has_text="Second panel")).to_contain_text("disabled")
+    page.get_by_role("button", name="Configure Second panel").click()
+    panel_form.get_by_role("button", name="Remove panel").click()
+    expect(page.get_by_role("row").filter(has_text="Second panel")).to_have_count(0)
     assert page.request.get(viewer + "/status").status == 404
     page.goto(operator + "/dashboard/public-status")
     page.locator('#public-settings [name="enabled"]').check()

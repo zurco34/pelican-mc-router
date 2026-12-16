@@ -188,6 +188,7 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 
 	classes := map[string]string{
 		"GET /health":                                "public",
+		"GET /status":                                "public",
 		"GET /ready":                                 "public",
 		"GET /metrics":                               "public",
 		"GET /api/v1/setup":                          "bootstrapBearer",
@@ -195,6 +196,11 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 		"GET /api/v1/status":                         "oidcBearer",
 		"GET /":                                      "oidcBearer",
 		"GET /dashboard/servers":                     "oidcBearer",
+		"GET /dashboard/panels":                      "oidcBearer",
+		"GET /api/v1/panels":                         "oidcBearer",
+		"PUT /api/v1/panels":                         "oidcBearer",
+		"POST /api/v1/panels/test":                   "oidcBearer",
+		"DELETE /api/v1/panels/{id}":                 "oidcBearer",
 		"GET /dashboard/servers/{serverUUID}":        "oidcBearer",
 		"GET /dashboard/routes":                      "oidcBearer",
 		"GET /api/v1/inventory":                      "oidcBearer",

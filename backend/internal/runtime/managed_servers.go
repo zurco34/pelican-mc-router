@@ -158,12 +158,21 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	if saved, err := r.loadSavedInventory(ctx); err == nil {
 		inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
 	}
-	if err = inventory.Refresh(ctx); err != nil {
-		if inventory.Report().Reason == "duplicate_manual_link" {
+	err = inventory.Refresh(ctx)
+	report := inventory.Report()
+	independentChange := change.Mode == "manual" && change.Configuration.LinkedUUID == "" &&
+		(at < 0 || wasManual && policies[at].Configuration.LinkedUUID == "")
+	primaryFailed := slices.ContainsFunc(report.Panels, func(panel discovery.PanelReport) bool {
+		return panel.ID == discovery.PrimaryPanel && panel.State == "failed"
+	})
+	if err != nil || primaryFailed && independentChange {
+		if report.Reason == "duplicate_manual_link" {
 			return ServerChangeResult{}, discovery.ErrServerUnresolved
 		}
-		if ctx.Err() != nil || change.Mode != "manual" || change.Configuration.LinkedUUID != "" ||
-			(at >= 0 && (!wasManual || policies[at].Configuration.LinkedUUID != "")) {
+		if ctx.Err() != nil {
+			return ServerChangeResult{}, ctx.Err()
+		}
+		if !independentChange {
 			return ServerChangeResult{}, err
 		}
 		// Only explicit independent destinations can be validated without Pelican.
@@ -196,6 +205,16 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	desired, err := planning.Routes(ctx)
 	if err != nil {
 		return ServerChangeResult{}, err
+	}
+	if change.Mode == "manual" && !change.Configuration.Disabled {
+		if index := slices.IndexFunc(facts, func(fact models.MinecraftServer) bool { return fact.UUID == id }); index >= 0 {
+			target := facts[index]
+			if slices.ContainsFunc(desired, func(route router.Route) bool {
+				return route.ServerID != id && discovery.SameDestination(target.BackendIP, target.BackendPort, route.Backend.Host, route.Backend.Port)
+			}) {
+				return ServerChangeResult{}, discovery.ErrServerUnresolved
+			}
+		}
 	}
 	if sync, ok := r.synchronizer.(*router.Synchronizer); ok {
 		if err := sync.ValidateTransition(ctx, before, desired); err != nil {

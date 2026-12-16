@@ -10,6 +10,7 @@
 - Add encrypted Discord/HTTPS webhook settings, event grouping, bounded retries and delivery history.
 - Add optional Cloudflare DNS automation with encrypted tokens, read-only previews, ownership-aware convergence and drift checks.
 - Add an optional public status page with explicit server publication, branding and player/version visibility controls.
+- Add multiple Pelican panels, panel-scoped identities, independent discovery rules and credentials, and a combined filterable inventory.
 
 ## v2.0.0
 

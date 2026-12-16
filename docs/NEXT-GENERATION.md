@@ -74,9 +74,15 @@ exercise publication, unpublication and theme persistence at desktop and mobile 
 
 ### 7. Multiple panels
 
-- [ ] Migrate the primary panel without changing existing identities or ownership.
-- [ ] Add independent credentials, per-panel rules/status, isolation and global collision checks.
-- [ ] Combined inventory with filters and stable scoped identity. Verify API compatibility.
+- [x] Migrate the primary panel without changing existing identities or ownership.
+- [x] Add independent credentials, per-panel rules/status, isolation and global collision checks.
+- [x] Combined inventory with filters and stable scoped identity. Verify API compatibility.
+
+The primary panel stays on its existing configuration and identity. Both routing
+adapter tests exercised outage isolation, restart, per-panel destination policy,
+encrypted key replacement, global collisions and linked registration. The Chromium
+management fixture exercises connection testing and the add, filter, disable and
+remove workflow. See [multiple panels](MULTIPLE-PANELS.md) for limits and recovery.
 
 ### 8. Interface refinement
 

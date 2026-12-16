@@ -40,6 +40,7 @@
     const body = table.tBodies[0];
     const search = document.getElementById("inventory-search");
     const filter = document.getElementById("inventory-filter");
+    const panel = document.getElementById("inventory-panel");
     const count = document.getElementById("visible-count");
     const mobileSort = document.getElementById("inventory-sort");
     const reverse = document.getElementById("reverse-sort");
@@ -54,7 +55,7 @@
       for (const row of rows) {
         const matches = filter.value === "all" || row.dataset.state === filter.value ||
           (filter.value === "excluded" && row.hasAttribute("data-excluded"));
-        row.hidden = !matches || !terms.get(row).includes(query);
+        row.hidden = !matches || (panel.value !== "all" && row.dataset.panel !== panel.value) || !terms.get(row).includes(query);
         if (!row.hidden) visible++;
       }
       document.getElementById("no-results").hidden = visible > 0;
@@ -85,9 +86,11 @@
     reverse.addEventListener("click", () => reverseOrSelect(mobileSort.value));
     search.addEventListener("input", update);
     filter.addEventListener("change", update);
+    panel.addEventListener("change", update);
     document.getElementById("clear-filters").addEventListener("click", () => {
       search.value = "";
       filter.value = "all";
+      panel.value = "all";
       update();
       search.focus();
     });

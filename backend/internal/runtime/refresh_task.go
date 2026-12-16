@@ -11,6 +11,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/management"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/retry"
 	"github.com/zurco34/pelican-mc-router/internal/router"
@@ -75,6 +76,7 @@ type RefreshTask struct {
 	destinations        discovery.DestinationResolver
 	publishedRoutes     []router.Route
 	discoveryStore      DiscoveryStore
+	panels              *panels.Store
 	snapshots           *SnapshotStore
 	discoveryState      discoveryState
 }
@@ -170,8 +172,12 @@ func (r *RefreshTask) Refresh(ctx context.Context) error {
 	if inventory, ok := discoveryService.(*Inventory); ok && inventory.Report().State != "" {
 		report := inventory.Report()
 		r.setReport(report)
-		if report.State != "complete" && r.tracker.Snapshot().RecoveryRequired && !hasRecoverySnapshot && r.manager.Routing() == nil {
-			err = errors.Join(err, ErrRecoveryRequired)
+		if report.State != "complete" && !hasRecoverySnapshot && r.manager.Routing() == nil {
+			if r.tracker.Snapshot().RecoveryRequired {
+				err = errors.Join(err, ErrRecoveryRequired)
+			} else if len(report.Panels) > 1 {
+				err = errors.Join(err, ErrInventoryUnavailable)
+			}
 		}
 	}
 	if err != nil {
@@ -461,6 +467,11 @@ func (r *RefreshTask) record(ctx context.Context) {
 			case report.Reason == "server_list_unavailable" || report.Reason == "eggs_unavailable":
 				panel = "offline"
 			}
+			for _, current := range report.Panels {
+				if current.State == "failed" || current.Reason == "eggs_unavailable" {
+					panel = "offline"
+				}
+			}
 		}
 		if *status.LastOutcome == ReconciliationOutcomeSuccess {
 			routing = "online"
@@ -527,37 +538,18 @@ func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, 
 	return r.buildRuntimeCandidate(runtimeSettings, policies, nil, nil)
 }
 func (r *RefreshTask) buildRuntimeCandidate(runtimeSettings settings.Settings, policies router.PolicySource, configuration *discovery.Configuration, transport http.RoundTripper) (DiscoveryService, RoutingService, error) {
-	key, err := r.panelCredential(runtimeSettings)
-	if err != nil {
-		return nil, nil, err
-	}
-	if runtimeSettings.PelicanCiphertext != "" && r.panelTransport == nil {
-		return nil, nil, management.ErrPanelPolicy
-	}
-
-	if transport == nil && r.panelTransport != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+	var extra []panels.Connection
+	if r.panels != nil {
 		var err error
-		transport, err = r.panelTransport(ctx, runtimeSettings.PelicanURL)
-		cancel()
+		extra, err = r.panels.List(context.Background())
 		if err != nil {
-			return nil, nil, errors.New("panel destination policy denied")
+			return nil, nil, fmt.Errorf("load Pelican panels: %w", err)
 		}
 	}
-	pelicanClient, err := pelican.NewClient(pelican.Config{
-		Transport: transport,
-		BaseURL:   runtimeSettings.PelicanURL,
-		APIKey:    key,
-		Timeout:   r.timeout,
-		Retry:     r.retry,
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"create Pelican client: %w",
-			err,
-		)
-	}
+	return r.buildRuntimeWithPanels(runtimeSettings, policies, configuration, transport, extra)
+}
 
+func (r *RefreshTask) buildRuntimeWithPanels(runtimeSettings settings.Settings, policies router.PolicySource, configuration *discovery.Configuration, transport http.RoundTripper, extra []panels.Connection) (DiscoveryService, RoutingService, error) {
 	cfg := discovery.Configuration{}
 	if configuration != nil {
 		cfg = *configuration
@@ -568,33 +560,79 @@ func (r *RefreshTask) buildRuntimeCandidate(runtimeSettings settings.Settings, p
 		}
 		cfg = saved.Configuration
 	}
-	discoveryService := discovery.New(
-		pelicanClient,
-		discovery.WithWildcardBackendHost(r.wildcardBackendHost),
-		discovery.WithServerConfiguration(policies, r.destinations),
-		discovery.WithConfiguration(cfg),
-	)
+	var source DiscoveryService
+	if len(extra) == 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+		defer cancel()
+		client, err := r.primaryClient(ctx, runtimeSettings, transport)
+		if err != nil {
+			return nil, nil, err
+		}
+		source = r.discoveryClient(client, cfg, policies, nil)
+	} else {
+		for _, panel := range extra {
+			if panel.URL == canonicalPanelURL(runtimeSettings.PelicanURL) {
+				return nil, nil, panels.ErrConflict
+			}
+		}
+		source = r.panelDiscovery(runtimeSettings, cfg, transport, policies, extra)
+	}
 
-	inventory := NewInventory(discoveryService)
+	inventory := NewInventory(source)
 	if current, ok := r.manager.Discovery().(*Inventory); ok {
 		servers, at, err := current.Snapshot()
 		if err == nil {
 			inventory.seed(servers, at, current.Report())
 		}
 	}
-	routingService, err := router.New(
-		inventory,
-		runtimeSettings.RouterDomain,
-		router.WithPolicySource(policies),
-	)
+	routingService, err := router.New(inventory, runtimeSettings.RouterDomain, router.WithPolicySource(policies))
 	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"create routing service: %w",
+		return nil, nil, fmt.Errorf("create routing service: %w", err)
+	}
+	return inventory, routingService, nil
+}
+
+func (r *RefreshTask) primaryClient(ctx context.Context, runtimeSettings settings.Settings, transport http.RoundTripper) (*pelican.Client, error) {
+	key, err := r.panelCredential(runtimeSettings)
+	if err != nil {
+		return nil, err
+	}
+	if runtimeSettings.PelicanCiphertext != "" && r.panelTransport == nil {
+		return nil, management.ErrPanelPolicy
+	}
+
+	if transport == nil && r.panelTransport != nil {
+		var err error
+		transport, err = r.panelTransport(ctx, runtimeSettings.PelicanURL)
+		if err != nil {
+			return nil, errors.New("panel destination policy denied")
+		}
+	}
+	pelicanClient, err := pelican.NewClient(pelican.Config{
+		Transport: transport,
+		BaseURL:   runtimeSettings.PelicanURL,
+		APIKey:    key,
+		Timeout:   r.timeout,
+		Retry:     r.retry,
+	})
+	if err != nil {
+		return nil, fmt.Errorf(
+			"create Pelican client: %w",
 			err,
 		)
 	}
 
-	return inventory, routingService, nil
+	return pelicanClient, nil
+}
+
+func (r *RefreshTask) discoveryClient(client *pelican.Client, cfg discovery.Configuration, policies discovery.PolicySource, identity func(string) string) *discovery.Service {
+	return discovery.New(
+		client,
+		discovery.WithWildcardBackendHost(r.wildcardBackendHost),
+		discovery.WithServerConfiguration(policies, r.destinations),
+		discovery.WithConfiguration(cfg),
+		discovery.WithServerIdentity(identity),
+	)
 }
 
 // Prepare the exact snapshot used by production synchronization so

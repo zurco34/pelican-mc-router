@@ -87,7 +87,14 @@ func (m *ConfigurationManager) snapshotLocked(ctx context.Context) (management.S
 	}
 	raw, _ := json.Marshal([]any{document, revision, rules.Revision, policies, complete, active.PelicanURL, active.PelicanSecretName, active.PelicanCiphertext})
 	key := fmt.Sprintf("%x", sha256.Sum256(raw))
-	return management.Snapshot{Revision: key, Configuration: document, CredentialConfigured: active.PelicanSecretName != "" || active.PelicanAPIKey != "" || active.PelicanCiphertext != "", BrowserCredentials: m.refresh.credentials != nil, LastDiscoverySuccess: m.refresh.DiscoveryReport().LastCompleteAt, Status: state, StatusAt: at}, active, revision, nil
+	report := m.refresh.DiscoveryReport()
+	lastDiscovery := report.LastCompleteAt
+	for _, panel := range report.Panels {
+		if panel.ID == discovery.PrimaryPanel {
+			lastDiscovery = panel.LastSuccessAt
+		}
+	}
+	return management.Snapshot{Revision: key, Configuration: document, CredentialConfigured: active.PelicanSecretName != "" || active.PelicanAPIKey != "" || active.PelicanCiphertext != "", BrowserCredentials: m.refresh.credentials != nil, LastDiscoverySuccess: lastDiscovery, Status: state, StatusAt: at}, active, revision, nil
 }
 func (m *ConfigurationManager) History(ctx context.Context) ([]management.Event, error) {
 	return m.store.History(ctx)

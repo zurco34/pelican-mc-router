@@ -82,6 +82,14 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "panels":
+			if s.panels != nil {
+				model.Panels, err = s.panels.Panels(ctx)
+			}
+			if s.panels == nil || err != nil {
+				model.StatusUnavailable = true
+				status = http.StatusServiceUnavailable
+			}
 		case "public-status":
 			if s.publicStatus != nil {
 				model.PublicStatus, err = s.publicStatus.Settings(ctx)

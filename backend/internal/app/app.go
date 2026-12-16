@@ -25,6 +25,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/observability"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 	"github.com/zurco34/pelican-mc-router/internal/retry"
@@ -153,6 +154,7 @@ func Run(ctx context.Context) error {
 	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read)).WithCredentialVault(vault)
 	refresher.WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(historyStore))
 	refresher.WithPolicySource(routePolicyStore)
+	refresher.WithPanels(panels.NewStore(db))
 	refresher.WithDiscovery(discovery.NewStore(db), runtime.NewSnapshotStore(db,
 		cfg.Router.Backend+"|"+cfg.MCRouter.APIURL+"|"+cfg.Infrared.ProxiesPath+"|"+cfg.Router.ManualCIDRs+"|"+cfg.Router.ManualDNSSuffixes+"|"+cfg.Discovery.WildcardBackendHost))
 	destinations, err := router.NewDestinationPolicy(cfg.Router.ManualCIDRs, cfg.Router.ManualDNSSuffixes)
@@ -268,6 +270,7 @@ func Run(ctx context.Context) error {
 	apiServer.WithDNS(dnsService)
 	publicPage := publicstatus.New(db, publicStatusSource(refresher, monitor))
 	apiServer.WithPublicStatus(publicPage)
+	apiServer.WithPanels(refresher)
 
 	if cfg.DashboardAuth.Enabled {
 		authorizer, err := dashboardauth.New(ctx, cfg.DashboardAuth)

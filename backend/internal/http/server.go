@@ -74,6 +74,7 @@ type setupRequest struct {
 }
 
 type Server struct {
+	panels               panelManager
 	publicStatus         statusPublisher
 	dnsManagement        dnsManager
 	notifications        notificationManager
@@ -188,6 +189,11 @@ func (s *Server) Router() http.Handler {
 	router.Get("/api/v1/public-status", s.managementViewer(s.readPublicStatus))
 	router.Put("/api/v1/public-status", s.managementOperator(s.writePublicStatus))
 	router.Get("/dashboard/dns", s.managementViewer(s.dashboardPage("dns")))
+	router.Get("/dashboard/panels", s.managementViewer(s.dashboardPage("panels")))
+	router.Get("/api/v1/panels", s.managementViewer(s.readPanels))
+	router.Put("/api/v1/panels", s.managementOperator(s.changePanel("save")))
+	router.Post("/api/v1/panels/test", s.managementOperator(s.changePanel("test")))
+	router.Delete("/api/v1/panels/{id}", s.managementOperator(s.changePanel("remove")))
 	router.Get("/api/v1/dns", s.managementViewer(s.readDNS))
 	router.Put("/api/v1/dns", s.managementOperator(s.changeDNS("save")))
 	router.Post("/api/v1/dns/preview", s.managementOperator(s.changeDNS("preview")))

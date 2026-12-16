@@ -374,6 +374,13 @@ See [ADR-0011](adr/ADR-0011-resilient-discovery.md) and
 
 ## Monitoring
 
+The multi-panel discovery coordinator assembles one inventory from bounded scans
+of the enabled Pelican connections. Discovery applies overrides to scoped
+identities before a single global routing plan is validated. The primary identity
+namespace is unchanged. A failed panel contributes compatible stale facts and
+an explicit discovery result. Panel settings, the SQLite inventory snapshot
+and recovery marker commit together after the serialized backend write.
+
 `internal/monitoring` owns bounded protocol probes and in-memory observations.
 The app supplies a cached runtime projection under the existing mutation lock,
 separate destination policy and backend read interfaces. Reconciliation and
