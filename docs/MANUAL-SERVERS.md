@@ -12,8 +12,10 @@ Preview routes, inspect the complete desired plan and choose Apply changes.
 The service generates a stable identity and stores the configuration in SQLite.
 A manual server can be disabled and later enabled, or deleted with confirmation.
 
-An independent registration needs no matching Pelican server. Setup must be complete. During a Pelican outage, an independent registration or
-edit can use a compatible saved inventory with a prior complete scan. The plan
+An independent registration needs no matching Pelican server. Setup must be
+complete. An independent registration or edit can use a compatible saved
+inventory with a prior complete scan when Pelican is unreachable or its
+connection cannot initialize, including DNS or mounted-key failures. The plan
 preserves every unrelated route. Operators still need explicit destination
 authorization and a backend ownership check. Linking, Pelican overrides and
 other discovery-dependent changes require usable current discovery. A degraded

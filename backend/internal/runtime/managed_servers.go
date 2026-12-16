@@ -150,18 +150,23 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 		return ServerChangeResult{}, fmt.Errorf("load active settings: %w", err)
 	}
 	before := r.publishedRoutes
-	cached, planning, err := r.buildRuntimeWithPolicy(active, fixedPolicies(candidate))
-	if err != nil {
-		return ServerChangeResult{}, err
-	}
-	inventory := cached.(*Inventory)
-	if saved, err := r.loadSavedInventory(ctx); err == nil {
-		inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
-	}
-	err = inventory.Refresh(ctx)
-	report := inventory.Report()
 	independentChange := change.Mode == "manual" && change.Configuration.LinkedUUID == "" &&
 		(at < 0 || wasManual && policies[at].Configuration.LinkedUUID == "")
+	cached, planning, err := r.buildRuntimeWithPolicy(active, fixedPolicies(candidate))
+	panelUnavailable := errors.Is(err, errPrimaryPanelInitialization)
+	if err != nil && (!panelUnavailable || !independentChange) {
+		return ServerChangeResult{}, err
+	}
+	var inventory *Inventory
+	var report discovery.Report
+	if !panelUnavailable {
+		inventory = cached.(*Inventory)
+		if saved, err := r.loadSavedInventory(ctx); err == nil {
+			inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
+		}
+		err = inventory.Refresh(ctx)
+		report = inventory.Report()
+	}
 	primaryFailed := slices.ContainsFunc(report.Panels, func(panel discovery.PanelReport) bool {
 		return panel.ID == discovery.PrimaryPanel && panel.State == "failed"
 	})

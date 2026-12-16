@@ -20,6 +20,8 @@ import (
 
 const activationCompensationTimeout = 5 * time.Second
 
+var errPrimaryPanelInitialization = errors.New("initialize primary Pelican connection")
+
 type SettingsStore interface {
 	IsSetupComplete() (bool, error)
 	Load() (settings.Settings, error)
@@ -566,7 +568,7 @@ func (r *RefreshTask) buildRuntimeWithPanels(runtimeSettings settings.Settings, 
 		defer cancel()
 		client, err := r.primaryClient(ctx, runtimeSettings, transport)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("%w: %w", errPrimaryPanelInitialization, err)
 		}
 		source = r.discoveryClient(client, cfg, policies, nil)
 	} else {

@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
@@ -95,6 +97,70 @@ func TestIndependentManualEditDuringOutage(t *testing.T) {
 				if _, err := manager.Change(t.Context(), change, false); !errors.Is(err, router.ErrUnownedRoute) {
 					t.Fatal("foreign domain collision accepted", err)
 				}
+			}
+		})
+	}
+}
+
+func TestIndependentManualEditWhenPrimaryInitializationFails(t *testing.T) {
+	for _, name := range []string{"DNS resolution", "mounted credential"} {
+		t.Run(name, func(t *testing.T) {
+			f := newConfigurationFixture(t, "mc-router", false)
+			if name == "DNS resolution" {
+				f.refresh.panelTransport = func(context.Context, string) (http.RoundTripper, error) {
+					return nil, &net.DNSError{IsTimeout: true}
+				}
+			} else {
+				active, err := f.settings.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				active.PelicanAPIKey, active.PelicanSecretName = "", "missing-fixture"
+				if err := f.settings.Save(active); err != nil {
+					t.Fatal(err)
+				}
+			}
+			manager := NewManagedServers(f.refresh, f.policies, f.refresh.destinations)
+			change := recoveryCandidate()
+			change.PrimaryHostname = "foreign.example.test"
+			if _, err := manager.Change(t.Context(), change, true); !errors.Is(err, router.ErrUnownedRoute) {
+				t.Fatal("accepted a foreign route", err)
+			}
+			change.PrimaryHostname = "automatic.example.test"
+			if _, err := manager.Change(t.Context(), change, true); !errors.Is(err, router.ErrInvalidRoutePlan) {
+				t.Fatal("accepted a cached hostname collision", err)
+			}
+			change = recoveryCandidate()
+			change.Configuration.BackendHost = "203.0.113.4"
+			if _, err := manager.Change(t.Context(), change, false); !errors.Is(err, router.ErrDestinationDenied) {
+				t.Fatal("accepted an unauthorized destination", err)
+			}
+			change = recoveryCandidate()
+			change.Configuration.LinkedUUID = "auto-uuid"
+			if _, err := manager.Change(t.Context(), change, false); !errors.Is(err, errPrimaryPanelInitialization) {
+				t.Fatal("accepted a linked change without the panel", err)
+			}
+			change = recoveryCandidate()
+			preview, err := manager.Change(t.Context(), change, true)
+			if err != nil || !preview.Degraded || preview.Status != "preview" {
+				t.Fatal("outage preview failed", err)
+			}
+			applied, err := manager.Change(t.Context(), change, false)
+			if err != nil || !applied.Degraded || applied.Status != "applied" || applied.ID != preview.ID {
+				t.Fatal("outage registration failed", err)
+			}
+			change.ID, change.Revision, change.RequestID = applied.ID, applied.Revision, ""
+			change.Configuration.BackendPort++
+			edited, err := manager.Change(t.Context(), change, false)
+			if err != nil || !edited.Degraded || !sameUnrelatedRoutes(edited.ID, applied.Routes, edited.Routes) {
+				t.Fatal("outage edit changed unrelated routes", err)
+			}
+			if _, err := f.db.Exec("UPDATE discovery_snapshot SET scope='incompatible'"); err != nil {
+				t.Fatal(err)
+			}
+			change.Revision = edited.Revision
+			if _, err := manager.Change(t.Context(), change, false); !errors.Is(err, ErrInventoryUnavailable) {
+				t.Fatal("accepted an incompatible snapshot", err)
 			}
 		})
 	}
