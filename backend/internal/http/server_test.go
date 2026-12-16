@@ -489,7 +489,7 @@ func TestDashboardPageUnavailableDoesNotExposeSetupError(t *testing.T) {
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 	}
-	if body := recorder.Body.String(); !strings.Contains(body, "dashboard status unavailable") || strings.Contains(body, secret) {
+	if body := recorder.Body.String(); !strings.Contains(body, "<h1>Overview unavailable</h1>") || strings.Contains(body, secret) {
 		t.Fatalf("unexpected error response: %s", body)
 	}
 }

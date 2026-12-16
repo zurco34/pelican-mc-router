@@ -91,6 +91,7 @@
   let index = 0;
   function showStep() {
    steps.forEach((step, i) => { step.hidden = i !== index; });
+   document.getElementById("setup-progress").textContent = "Step " + (index + 1) + " of " + steps.length;
    back.hidden = index === 0;
    next.hidden = index === steps.length - 1;
    steps[index].querySelector("h3").focus();

@@ -1,6 +1,10 @@
 {{define "settings"}}
 <div class="title-row"><h1>Settings</h1><a href="/api/v1/configuration/export" download>Export configuration</a></div>
 <p class="freshness">Last Settings/import transaction: <span id="configuration-state">{{.Configuration.Status}}</span> · {{template "time" .Configuration.StatusAt}}</p>
+<nav class="settings-links" aria-label="Related settings">
+  <a href="/dashboard/panels">Pelican Panels</a><a href="/dashboard/notifications">Notifications</a>
+  <a href="/dashboard/dns">DNS management</a><a href="/dashboard/public-status">Public status</a>
+</nav>
 {{if .CanConfigure}}{{template "configuration-form" .}}{{else}}
 <section class="card management-section"><div class="card-heading"><h2>Runtime settings</h2></div><dl><dt>Pelican endpoint</dt><dd><code>{{.Configuration.Configuration.PanelURL}}</code></dd><dt>Base domain</dt><dd><code>{{.Configuration.Configuration.RouterDomain}}</code></dd><dt>Discovery interval</dt><dd>{{.Configuration.Configuration.Options.DiscoveryIntervalSeconds}} seconds</dd><dt>Registered policies</dt><dd>{{len .Configuration.Configuration.Servers}}</dd><dt>Credential</dt><dd>{{if .Configuration.CredentialConfigured}}Configured; values and references are hidden{{else}}Not configured{{end}}</dd></dl><p class="management-note">Viewer access. An operator is required to change settings or test connections.</p></section>
 {{end}}
@@ -10,6 +14,7 @@
 
 {{define "pelican"}}
 <div class="title-row"><h1>Pelican connection</h1></div>
+<p class="freshness"><a href="/dashboard/panels">All Pelican Panels</a></p>
 <section class="card management-section">
 <dl><dt>Last complete discovery</dt><dd>{{template "time" .Configuration.LastDiscoverySuccess}}</dd>
 <dt>Last successful reconciliation</dt><dd>{{template "time" .Reconciliation.LastSuccessAt}}</dd>
@@ -25,7 +30,7 @@
 {{end}}
 
 {{define "configuration-form"}}
-<section class="card management-section"><div class="card-heading"><h2>{{if eq .Page "setup"}}Connect Pelican{{else}}Runtime configuration{{end}}</h2></div>
+<section class="card management-section"><div class="card-heading"><h2>{{if eq .Page "setup"}}Setup progress{{else}}Runtime configuration{{end}}</h2>{{if eq .Page "setup"}}<span class="badge" id="setup-progress">Step 1 of 5</span>{{end}}</div>
 <form id="configuration-form" data-setup="{{eq .Page "setup"}}" data-revision="{{.Configuration.Revision}}" data-connection="{{eq .Page "pelican"}}" autocomplete="off">
 {{if ne .Page "setup"}}<textarea id="configuration-document" hidden readonly>{{json .Configuration.Configuration}}</textarea>{{end}}
 <fieldset><legend class="sr">Connection and runtime settings</legend>

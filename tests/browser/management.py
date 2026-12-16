@@ -34,6 +34,7 @@ with sync_playwright() as driver:
     form.locator('[name="bootstrap_token"]').fill("fixture-bootstrap-value")
     page.locator("#setup-next").click()
     expect(page.get_by_role("heading", name="Administrator access")).to_be_visible()
+    expect(page.locator("#setup-progress")).to_have_text("Step 2 of 5")
     page.locator("#setup-next").click()
     form.locator('[name="panel_url"]').fill(panel)
     form.locator('[name="pelican_api_key"]').fill("fixture-pelican-value")
@@ -110,6 +111,9 @@ with sync_playwright() as driver:
         assert public.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if output := os.environ.get("MANAGEMENT_SCREENSHOTS"):
         public.screenshot(path=str(Path(output) / "public-status-dark.png"), full_page=True)
+        public.set_viewport_size({"width":390,"height":844})
+        public.locator("#theme-toggle").select_option("light")
+        public.screenshot(path=str(Path(output) / "public-page-mobile.png"), full_page=True)
     public.close()
     page.locator('#public-settings [name="enabled"]').uncheck()
     page.get_by_role("button", name="Save publication settings").click()
@@ -127,6 +131,7 @@ with sync_playwright() as driver:
     expect(alert_form.locator('[role="status"]')).to_contain_text("Test delivered")
     page.reload()
     expect(page.get_by_role("table")).to_contain_text("delivered")
+    capture(page, "notifications-dark")
     assert webhook not in page.content()
     assert page.request.post(viewer + "/api/v1/notifications/http/test", headers={"X-Pelican-MC-Router-CSRF": "1"}).status == 403
     assert page.request.post(operator + "/api/v1/notifications/http/test").status == 403
@@ -147,6 +152,7 @@ with sync_playwright() as driver:
     assert "synthetic-cloudflare-token" not in page.content()
     page.locator("#dns-sync").click()
     expect(page.locator("main")).to_contain_text("Synchronization matched")
+    capture(page, "dns-dark")
     assert page.request.post(viewer + "/api/v1/dns/reconcile", headers={"X-Pelican-MC-Router-CSRF":"1"}).status == 403
     page.goto(operator + "/dashboard/settings")
     form = page.locator("#configuration-form")
@@ -212,6 +218,23 @@ with sync_playwright() as driver:
     for theme in ("light", "dark"):
         page.locator("#theme-toggle").select_option(theme)
         capture(page, "settings-" + theme)
+    page.set_viewport_size({"width":390,"height":844})
+    for route, title in (("panels", "Pelican Panels"), ("notifications", "Notifications"),
+                         ("dns", "DNS management"), ("public-status", "Public status"),
+                         ("settings", "Settings")):
+        page.goto(operator + "/dashboard/" + route)
+        expect(page.locator("h1")).to_have_text(title)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(page.locator("#nav-toggle")).to_have_attribute("aria-expanded", "false")
+        capture(page, route + "-mobile")
+    page.locator("#nav-toggle").click()
+    nav = page.get_by_role("navigation", name="Management")
+    expect(nav.get_by_role("group", name="Administration")).to_be_visible()
+    nav.get_by_role("link", name="Public status", exact=True).focus()
+    page.keyboard.press("Escape")
+    expect(page.locator("#nav-toggle")).to_be_focused()
+    expect(page.locator("#nav-toggle")).to_have_attribute("aria-expanded", "false")
+    page.set_viewport_size({"width":1440,"height":1000})
     for route, title in (("activity","Activity"),("about","About Pelican MC Router")):
         page.get_by_role("link", name=route.title(), exact=True).focus()
         page.keyboard.press("Enter")

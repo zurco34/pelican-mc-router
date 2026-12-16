@@ -93,7 +93,8 @@ button, input, select {
   border: 1px solid var(--control);
   background: var(--surface);
 }
-input::placeholder { color: var(--muted); opacity: 1; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--accent); }
 button, select { cursor: pointer; }
 button:hover, select:hover { background: var(--subtle); }
 button:disabled { cursor: wait; opacity: .7; }
@@ -187,10 +188,11 @@ aside {
   overflow-y: auto;
   padding: 28px 14px 0;
 }
-.caption { padding: 0 14px 10px; font-size: .7rem; font-weight: 650; color: var(--muted); letter-spacing: .095em; text-transform: uppercase; }
-nav a { padding: 11px 14px; margin-bottom: 4px; gap: 12px; font-weight: 550; color: var(--muted); border-radius: 8px; }
-nav a:hover { background: var(--subtle); color: var(--text); }
-nav a[aria-current] { color: var(--accent); background: var(--tint); }
+.nav-group { margin-bottom: 16px; }
+.caption { padding: 0 12px 5px; font-size: .72rem; font-weight: 650; color: var(--muted); }
+.nav-group a { min-height: 40px; padding: 7px 12px; margin-bottom: 2px; gap: 10px; font-weight: 550; color: var(--muted); border-radius: 8px; }
+.nav-group a:hover { background: var(--subtle); color: var(--text); }
+.nav-group a[aria-current] { color: var(--accent); background: var(--tint); }
 .build { border-top: 1px solid var(--border); padding: 18px 12px 24px; font-size: .83rem; }
 .build p { font-weight: 600; margin-bottom: 5px; }
 .build code { font-size: .76rem; }
@@ -336,10 +338,11 @@ td a:hover { color: var(--accent); }
   .brand svg { width: 28px; }
   #nav-toggle { order: -1; }
   .shell { display: block; }
-  aside, aside.collapsed { position: static; height: auto; width: 100%; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; }
-  aside.collapsed, .caption { display: none; }
-  .build { display: flex; gap: 12px; align-items: baseline; padding: 10px; flex-wrap: wrap; }
-  .build p { margin: 0; }
+  aside, aside.collapsed { position: static; height: auto; max-height: 68dvh; width: 100%; border-right: 0; border-bottom: 1px solid var(--border); padding: 12px; }
+  aside.collapsed, aside .build { display: none; }
+  .nav-group { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; margin-bottom: 8px; }
+  .nav-group .caption { grid-column: 1/-1; }
+  .nav-group a { min-height: 44px; margin-bottom: 0; padding-inline: 9px; }
   .appearance select { min-height: 40px; }
   .stats { grid-template-columns: 1fr 1fr; }
   .metric:last-child { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -368,6 +371,12 @@ td a:hover { color: var(--accent); }
   .mobile-sort { flex: 1; }
   .toolbar label { min-width: 0; }
   .toolbar .search { flex-basis: 100%; }
+  .inventory-card > .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inventory-card > .toolbar .search { grid-column: 1 / -1; max-width: none; }
+  .inventory-card > .toolbar label select { padding-right: 26px; text-overflow: ellipsis; }
   td[data-label]::before { flex-basis: 74px; }
   .copy-value, .copy-value code, td > div { min-width: 0; }
 }
@@ -436,6 +445,17 @@ td a:hover { color: var(--accent); }
 .management-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .management-note { padding: var(--space); color: var(--muted); }
 .management-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.settings-links { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 20px; }
+.settings-links a { min-height: 42px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.management-form { padding: var(--space); }
+.management-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
+.management-form label:not(.check) { display: grid; gap: 5px; }
+.management-form .check { gap: 8px; min-height: 40px; }
+.management-form :is(input:not([type="checkbox"]), textarea) { width: 100%; min-width: 0; }
+.management-form textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 8px; padding: 8px 12px; }
+.management-form .toolbar { padding: 0; justify-content: flex-start; }
+.management-form [role="status"]:not(:empty) { margin-top: 12px; }
+#panel-editor { margin-top: 20px; }
 @media(max-width:600px) { .management-grid { grid-template-columns: minmax(0,1fr); } }
 
 .management-section + .management-section { margin-top: 24px; }

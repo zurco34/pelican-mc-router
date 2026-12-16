@@ -86,8 +86,11 @@ remove workflow. See [multiple panels](MULTIPLE-PANELS.md) for limits and recove
 
 ### 8. Interface refinement
 
-- [ ] Consistent navigation, mobile layouts, accessible workflows and accurate status.
-- [ ] Browser validation and desktop/mobile screenshots of the complete candidate.
+- [x] Consistent navigation, mobile layouts, accessible workflows and accurate status.
+- [x] Browser validation and desktop/mobile screenshots of the complete candidate.
+
+The Chromium fixtures cover every dashboard area and use axe for automated
+WCAG checks. See [candidate screenshots](DESIGN-SYSTEM.md#next-generation-candidate-screenshots).
 
 ### 9. Production hardening
 

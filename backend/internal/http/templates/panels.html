@@ -17,9 +17,9 @@
 </section>
 {{else}}<section class="card empty"><h2>No panel configured</h2><p>Complete initial setup to connect a primary panel.</p><a href="/setup">Open setup</a></section>{{end}}
 {{if and .CanConfigure .Panels}}
-<section class="card" id="panel-editor" hidden>
+<section class="card management-section" id="panel-editor" hidden>
   <div class="card-heading"><h2 id="panel-editor-title" tabindex="-1">Add panel</h2></div>
-  <form id="panel-form">
+  <form id="panel-form" class="management-form">
     <fieldset id="panel-fields">
       <label>Name<input name="panel_name" required maxlength="80"></label>
       <label>Panel URL<input name="url" type="url" required maxlength="2048" placeholder="https://panel.example.net"></label>

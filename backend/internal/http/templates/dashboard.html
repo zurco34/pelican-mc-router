@@ -41,6 +41,7 @@
   <div class="shell">
     <aside id="navigation">
       <nav aria-label="Management">
+        <div class="nav-group" role="group" aria-label="Workspace">
         <p class="caption">Workspace</p>
         <a href="/dashboard" title="Overview" aria-label="Overview" {{if eq .Page "overview"}}aria-current="page"{{end}}>
           {{template "icon" "grid"}}<span>Overview</span>
@@ -55,14 +56,21 @@
         <a href="/dashboard/discovery" aria-label="Discovery" {{if eq .Page "discovery"}}aria-current="page"{{end}}>
           {{template "icon" "search"}}<span>Discovery</span>
         </a>
+        </div>
+        <div class="nav-group" role="group" aria-label="Operations">
+        <p class="caption">Operations</p>
         <a href="/dashboard/diagnostics" aria-label="Diagnostics" {{if eq .Page "diagnostics"}}aria-current="page"{{end}}>{{template "icon" "monitor"}}<span>Diagnostics</span></a>
-        <a href="/dashboard/monitoring" aria-label="Monitoring" {{if eq .Page "monitoring"}}aria-current="page"{{end}}>{{template "icon" "monitor"}}<span>Monitoring</span></a>
+        <a href="/dashboard/monitoring" aria-label="Monitoring" {{if eq .Page "monitoring"}}aria-current="page"{{end}}>{{template "icon" "activity"}}<span>Monitoring</span></a>
         <a href="/dashboard/activity" aria-label="Activity" {{if eq .Page "activity"}}aria-current="page"{{end}}>{{template "icon" "clock"}}<span>Activity</span></a>
-        <a href="/dashboard/settings" aria-label="Settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Settings</span></a>
-        <a href="/dashboard/notifications" aria-label="Notifications" {{if eq .Page "notifications"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Notifications</span></a>
-        <a href="/dashboard/dns" aria-label="DNS management" {{if eq .Page "dns"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>DNS management</span></a>
-        <a href="/dashboard/public-status" aria-label="Public status" {{if eq .Page "public-status"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Public status</span></a>
+        <a href="/dashboard/notifications" aria-label="Notifications" {{if eq .Page "notifications"}}aria-current="page"{{end}}>{{template "icon" "bell"}}<span>Notifications</span></a>
+        </div>
+        <div class="nav-group" role="group" aria-label="Administration">
+        <p class="caption">Administration</p>
+        <a href="/dashboard/settings" aria-label="Settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>{{template "icon" "sliders"}}<span>Settings</span></a>
+        <a href="/dashboard/dns" aria-label="DNS management" {{if eq .Page "dns"}}aria-current="page"{{end}}>{{template "icon" "globe"}}<span>DNS management</span></a>
+        <a href="/dashboard/public-status" aria-label="Public status" {{if eq .Page "public-status"}}aria-current="page"{{end}}>{{template "icon" "eye"}}<span>Public status</span></a>
         <a href="/dashboard/about" aria-label="About" {{if eq .Page "about"}}aria-current="page"{{end}}>{{template "icon" "info"}}<span>About</span></a>
+        </div>
       </nav>
       {{if not .StatusUnavailable}}
         <div class="build">
@@ -76,7 +84,7 @@
         <p class="notice" role="alert"><strong>Route recovery required.</strong> Check routing backend connectivity and reconcile from the Overview page. Review any ownership conflicts before retrying configuration changes.</p>
       {{end}}
       {{if .StatusUnavailable}}
-        <section class="card empty"><h1>Service error: dashboard status unavailable</h1><p>Try reloading this page in a moment.</p></section>
+        <section class="card empty"><h1>{{template "page-title" .}} unavailable</h1><p>Try reloading this page in a moment.</p></section>
       {{else if eq .Page "setup"}}{{template "setup" .}}
  {{else if eq .Page "pelican"}}{{template "pelican" .}}
  {{else if eq .Page "panels"}}{{template "pelican-panels" .}}

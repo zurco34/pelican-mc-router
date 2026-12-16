@@ -1,5 +1,5 @@
 {{define "public-status-settings"}}
-<div class="title-row"><h1>Public status page</h1>{{if .PublicStatus.Enabled}}<a href="/status">View public page</a>{{end}}</div>
+<div class="title-row"><h1>{{template "page-title" .}}</h1>{{if .PublicStatus.Enabled}}<a href="/status">View public page</a>{{end}}</div>
 <section class="card management-section">
   <p>Publish selected Minecraft server names and their player connection domains at <code>/status</code>.</p>
   {{if .CanConfigure}}

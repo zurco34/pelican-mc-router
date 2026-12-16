@@ -11,6 +11,7 @@
 - Add optional Cloudflare DNS automation with encrypted tokens, read-only previews, ownership-aware convergence and drift checks.
 - Add an optional public status page with explicit server publication, branding and player/version visibility controls.
 - Add multiple Pelican panels, panel-scoped identities, independent discovery rules and credentials, and a combined filterable inventory.
+- Group management navigation by task, refine mobile controls and clarify setup progress and related settings.
 
 ## v2.0.0
 
