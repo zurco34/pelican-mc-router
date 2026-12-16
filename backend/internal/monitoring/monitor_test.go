@@ -478,3 +478,34 @@ func TestOperationalConfigChangeInvalidatesOldResults(t *testing.T) {
 		t.Fatal("interactive result lost after operational change")
 	}
 }
+
+func TestScheduledScansRotatePastTimedOutFrontOfInventory(t *testing.T) {
+	targets := make([]Target, MaxTargets+2)
+	for i := range targets {
+		targets[i] = target()
+		targets[i].ID = fmt.Sprintf("%05d", i)
+		targets[i].Port = 10000 + i
+	}
+	service := fixture(t, &targets)
+	service.cfg.Concurrency = 1
+	service.cursor = targets[MaxTargets-2].ID
+	visited := map[string]bool{}
+	for range 5 {
+		ctx, cancel := context.WithCancel(t.Context())
+		service.dialer = dialFunc(func(_ context.Context, _, address string) (net.Conn, error) {
+			visited[address] = true
+			cancel()
+			return nil, context.Canceled
+		})
+		if err := service.Run(ctx, ""); !errors.Is(err, context.Canceled) {
+			t.Fatal("scan should cancel after first started target", err)
+		}
+		cancel()
+	}
+	for _, index := range []int{MaxTargets - 1, MaxTargets, MaxTargets + 1, 0, 1} {
+		want := net.JoinHostPort("192.0.2.3", fmt.Sprint(targets[index].Port))
+		if !visited[want] {
+			t.Fatalf("target %d was starved across cancellations", index)
+		}
+	}
+}
