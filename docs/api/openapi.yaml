@@ -309,6 +309,16 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/pelican:
+    get:
+      operationId: dashboardPelicanConnection
+      summary: Authenticated Pelican connection status and operator controls
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
   /dashboard/settings:
     get:
       operationId: dashboardSettings
@@ -600,6 +610,8 @@ components:
         revision: {type: string, pattern: '^[a-f0-9]{64}$'}
         configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
         credential_configured: {type: boolean}
+        browser_credentials: {type: boolean}
+        last_discovery_success: {type: string, format: date-time}
         status: {type: string, enum: [unchanged, pending, applied, failed]}
         status_at: {type: string, format: date-time}
     ConfigurationChange:
@@ -610,6 +622,7 @@ components:
         revision: {type: string, pattern: '^[a-f0-9]{64}$'}
         configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
         pelican_secret_name: {type: string, maxLength: 128, description: Optional mounted credential reference. Never exported.}
+        pelican_api_key: {type: string, maxLength: 4096, writeOnly: true, description: Optional replacement key. Requires the separately mounted keyring and must not be combined with a mounted credential name.}
         preview_token: {type: string, maxLength: 64}
     ConfigurationResult:
       type: object

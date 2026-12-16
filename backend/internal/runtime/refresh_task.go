@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/retry"
 	"github.com/zurco34/pelican-mc-router/internal/router"
@@ -49,6 +51,7 @@ type ReconciliationEventRecorder interface {
 }
 
 type RefreshTask struct {
+	credentials    *credentials.Vault
 	panelTransport pelican.TransportFactory
 	refreshLock    chan struct{}
 
@@ -480,16 +483,12 @@ func (r *RefreshTask) buildRuntimeWithPolicy(runtimeSettings settings.Settings, 
 	return r.buildRuntimeCandidate(runtimeSettings, policies, nil, nil)
 }
 func (r *RefreshTask) buildRuntimeCandidate(runtimeSettings settings.Settings, policies router.PolicySource, configuration *discovery.Configuration, transport http.RoundTripper) (DiscoveryService, RoutingService, error) {
-	if runtimeSettings.PelicanSecretName != "" {
-		if r.secretResolver == nil {
-			return nil, nil, fmt.Errorf("resolve Pelican credential: secret resolver is unavailable")
-		}
-		secret, err := r.secretResolver.Resolve(runtimeSettings.PelicanSecretName)
-		if err != nil {
-			return nil, nil, fmt.Errorf("resolve Pelican credential: %w", err)
-		}
-		runtimeSettings.PelicanAPIKey = string(secret)
-		clear(secret)
+	key, err := r.panelCredential(runtimeSettings)
+	if err != nil {
+		return nil, nil, err
+	}
+	if runtimeSettings.PelicanCiphertext != "" && r.panelTransport == nil {
+		return nil, nil, management.ErrPanelPolicy
 	}
 
 	if transport == nil && r.panelTransport != nil {
@@ -504,7 +503,7 @@ func (r *RefreshTask) buildRuntimeCandidate(runtimeSettings settings.Settings, p
 	pelicanClient, err := pelican.NewClient(pelican.Config{
 		Transport: transport,
 		BaseURL:   runtimeSettings.PelicanURL,
-		APIKey:    runtimeSettings.PelicanAPIKey,
+		APIKey:    key,
 		Timeout:   r.timeout,
 		Retry:     r.retry,
 	})
@@ -566,4 +565,32 @@ func (r *RefreshTask) prepareRoutes(ctx context.Context, discovery DiscoveryServ
 	}
 	routes, err := routing.Routes(ctx)
 	return fixedRoutes(routes), routes, err
+}
+
+func (r *RefreshTask) WithCredentialVault(vault *credentials.Vault) *RefreshTask {
+	r.credentials = vault
+	return r
+}
+
+func (r *RefreshTask) panelCredential(value settings.Settings) (string, error) {
+	if value.PelicanCiphertext != "" {
+		raw, err := r.credentials.Open("pelican:"+value.PelicanURL, value.PelicanCiphertext)
+		if err != nil {
+			return "", err
+		}
+		defer clear(raw)
+		return string(raw), nil
+	}
+	if value.PelicanSecretName != "" {
+		if r.secretResolver == nil {
+			return "", errors.New("mounted credential unavailable")
+		}
+		raw, err := r.secretResolver.Resolve(value.PelicanSecretName)
+		if err != nil {
+			return "", errors.New("mounted credential unavailable")
+		}
+		defer clear(raw)
+		return string(raw), nil
+	}
+	return value.PelicanAPIKey, nil
 }

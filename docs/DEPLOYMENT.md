@@ -714,3 +714,18 @@ and degraded readiness. Restore backend connectivity, review ownership
 conflicts and reconcile as an operator. The application uses the last committed
 configuration and a compatible saved inventory during startup recovery. Keep a
 verified pre-upgrade backup and use the matching older image for rollback.
+
+## Guided installation with browser credentials
+
+Use the base Compose file for mounted API secrets. To provision keys in the
+browser, also pass `--file docker-compose.credentials.yml` to Compose after
+creating the separate owner-only keyring. Set OIDC, the panel CIDR/DNS policy,
+and the mounted bootstrap token before startup. The other port, interval and
+routing defaults support the standard mc-router deployment. Visit `/setup`
+to test permissions, choose the Minecraft domain, preview and activate.
+The wizard explains settings that require a deployment restart.
+
+Before upgrading, back up offline and retain mounted secrets and the matching
+keyring separately. See [provisioning and key rotation](MANAGEMENT.md#keyring-provisioning-and-rotation)
+and [network configuration](CONFIGURATION.md). Validate the exact Compose model
+before booting either the base or optional-keyring deployment.

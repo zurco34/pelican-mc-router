@@ -101,3 +101,10 @@ PELICAN_MC_ROUTER_IMAGE=pelican-mc-router:local docker compose up -d --build
 [Architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md),
 [hardening evidence](docs/HARDENING.md), [release procedure](docs/RELEASING.md)
 and the [master roadmap](docs/ROADMAP.md) document implementation and delivery.
+
+## Next-generation candidate
+
+The draft candidate adds durable route recovery and permits safe independent
+manual edits during panel outages. It also adds guided setup and optional
+browser-provisioned encrypted Pelican credentials. See the [development checklist](docs/NEXT-GENERATION.md)
+and [credential guide](docs/MANAGEMENT.md#guided-setup-and-pelican-connection).

@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
 	"github.com/zurco34/pelican-mc-router/internal/bootstrap"
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
@@ -87,6 +89,11 @@ func TestManagementBrowser(t *testing.T) {
 		}
 		return http.DefaultTransport.(*http.Transport).Clone(), nil
 	})
+	vault, err := credentials.New([]byte(base64.StdEncoding.EncodeToString(make([]byte, 32))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh.WithCredentialVault(vault)
 	configuration := runtime.NewConfigurationManager(refresh, store, policies, rules, options, factory, nil)
 	setupService := setup.NewService(store, nil, nil)
 	serve := func(role string) *httptest.Server {
@@ -94,7 +101,7 @@ func TestManagementBrowser(t *testing.T) {
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {
@@ -120,7 +127,7 @@ func TestManagementBrowser(t *testing.T) {
 	}
 	defer recovered.Close()
 	active, err := settings.NewStore(recovered).Load()
-	if err != nil || active.RouterDomain != "restored.example.test" || active.PelicanSecretName != "mounted-pelican-fixture" || active.PelicanAPIKey != "" {
+	if err != nil || active.RouterDomain != "restored.example.test" || active.PelicanSecretName != "" || active.PelicanAPIKey != "" || active.PelicanCiphertext == "" {
 		t.Fatal("runtime configuration did not survive reopening")
 	}
 	restoredOptions, _, state, _, err := management.NewStore(recovered, management.Options{}).Load(t.Context())

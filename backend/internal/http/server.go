@@ -158,6 +158,7 @@ func (s *Server) Router() http.Handler {
 	router.Get("/", s.managementViewer(http.RedirectHandler("/dashboard", http.StatusTemporaryRedirect).ServeHTTP))
 	router.Get("/setup", s.setupPage)
 	router.Get("/dashboard/activity", s.managementViewer(s.dashboardPage("activity")))
+	router.Get("/dashboard/pelican", s.managementViewer(s.dashboardPage("pelican")))
 	router.Get("/dashboard/settings", s.managementViewer(s.dashboardPage("settings")))
 	router.Get("/dashboard/about", s.managementViewer(s.dashboardPage("about")))
 	router.Get("/api/v1/configuration", s.managementViewer(s.readConfiguration))

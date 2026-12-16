@@ -11,7 +11,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -83,9 +85,9 @@ func (m *ConfigurationManager) snapshotLocked(ctx context.Context) (management.S
 	for _, policy := range policies {
 		document.Servers = append(document.Servers, management.Server{ID: policy.ServerUUID, PrimaryHostname: policy.PrimaryHostname, Aliases: policy.Aliases, Excluded: policy.Excluded, Configuration: policy.Configuration})
 	}
-	raw, _ := json.Marshal([]any{document, revision, rules.Revision, policies, complete, active.PelicanURL, active.PelicanSecretName})
+	raw, _ := json.Marshal([]any{document, revision, rules.Revision, policies, complete, active.PelicanURL, active.PelicanSecretName, active.PelicanCiphertext})
 	key := fmt.Sprintf("%x", sha256.Sum256(raw))
-	return management.Snapshot{Revision: key, Configuration: document, CredentialConfigured: active.PelicanSecretName != "" || active.PelicanAPIKey != "", Status: state, StatusAt: at}, active, revision, nil
+	return management.Snapshot{Revision: key, Configuration: document, CredentialConfigured: active.PelicanSecretName != "" || active.PelicanAPIKey != "" || active.PelicanCiphertext != "", BrowserCredentials: m.refresh.credentials != nil, LastDiscoverySuccess: m.refresh.DiscoveryReport().LastCompleteAt, Status: state, StatusAt: at}, active, revision, nil
 }
 func (m *ConfigurationManager) History(ctx context.Context) ([]management.Event, error) {
 	return m.store.History(ctx)
@@ -112,15 +114,32 @@ func (m *ConfigurationManager) prepareSettings(ctx context.Context, change manag
 	if candidate.RouterDomain == "" || router.ValidatePolicyNames(candidate.RouterDomain, nil) != nil {
 		return candidate, nil, management.ErrInvalid
 	}
-	if change.PelicanSecretName != "" {
+	if change.PelicanAPIKey != "" {
+		if change.PelicanSecretName != "" || len(change.PelicanAPIKey) > 4096 ||
+			strings.TrimSpace(change.PelicanAPIKey) != change.PelicanAPIKey ||
+			strings.IndexFunc(change.PelicanAPIKey, unicode.IsControl) >= 0 {
+			return candidate, nil, management.ErrInvalid
+		}
+		raw := []byte(change.PelicanAPIKey)
+		defer clear(raw)
+		candidate.PelicanCiphertext, err = m.refresh.credentials.Seal("pelican:"+candidate.PelicanURL, raw)
+		if err != nil {
+			return candidate, nil, err
+		}
+		candidate.PelicanSecretName = ""
+		candidate.PelicanAPIKey = ""
+	} else if change.PelicanSecretName != "" {
 		if !secretfile.ValidName(change.PelicanSecretName) {
 			return candidate, nil, management.ErrInvalid
 		}
 		candidate.PelicanSecretName = change.PelicanSecretName
+		candidate.PelicanCiphertext = ""
 		candidate.PelicanAPIKey = ""
+	} else if candidate.PelicanCiphertext != "" && candidate.PelicanURL != active.PelicanURL {
+		return candidate, nil, credentials.ErrUnavailable
 	}
-	if candidate.PelicanSecretName == "" && candidate.PelicanAPIKey == "" {
-		return candidate, nil, errors.New("mounted Pelican credential required")
+	if candidate.PelicanSecretName == "" && candidate.PelicanAPIKey == "" && candidate.PelicanCiphertext == "" {
+		return candidate, nil, credentials.ErrUnavailable
 	}
 	return candidate, transport, nil
 }
@@ -216,6 +235,9 @@ func (m *ConfigurationManager) Change(ctx context.Context, change management.Cha
 	}
 	withoutToken := change
 	withoutToken.PreviewToken = ""
+	if withoutToken.PelicanAPIKey != "" {
+		withoutToken.PelicanAPIKey = r.credentials.PreviewBinding(withoutToken.PelicanAPIKey)
+	}
 	tokenData, _ := json.Marshal([]any{withoutToken, routes})
 	token := fmt.Sprintf("%x", sha256.Sum256(tokenData))
 	result = ConfigurationResult{Status: "preview", PreviewToken: token, Routes: append([]router.Route{}, routes...), RouteCount: len(routes)}
@@ -338,24 +360,51 @@ func (m *ConfigurationManager) TestPanel(ctx context.Context, change management.
 	if err != nil {
 		return err
 	}
-	key := candidate.PelicanAPIKey
-	if candidate.PelicanSecretName != "" {
-		if m.refresh.secretResolver == nil {
-			return errors.New("mounted credential unavailable")
-		}
-		raw, err := m.refresh.secretResolver.Resolve(candidate.PelicanSecretName)
-		if err != nil {
-			return errors.New("mounted credential unavailable")
-		}
-		key = string(raw)
-		clear(raw)
+	key, err := m.refresh.panelCredential(candidate)
+	if err != nil {
+		return err
 	}
 	client, err := pelican.NewClient(pelican.Config{BaseURL: candidate.PelicanURL, APIKey: key, Timeout: m.refresh.timeout, Transport: transport})
 	if err != nil {
 		return errors.New("panel connection unavailable")
 	}
+	return checkPanelPermissions(ctx, client)
+}
+
+func checkPanelPermissions(ctx context.Context, client *pelican.Client) error {
 	if _, err := client.ListNodes(ctx); err != nil {
-		return errors.New("panel connection failed")
+		return panelCheckError(err)
+	}
+	if _, err := client.ListEggs(ctx); err != nil {
+		return panelCheckError(err)
+	}
+	servers, complete, err := client.ListServerSnapshot(ctx, false)
+	if err != nil {
+		return panelCheckError(err)
+	}
+	if !complete {
+		return management.ErrPanelPermissions
+	}
+	nodes := map[int]bool{}
+	for _, server := range servers {
+		id := server.Attributes.Node
+		if nodes[id] {
+			continue
+		}
+		if len(nodes) >= 128 {
+			return management.ErrPanelPermissions
+		}
+		nodes[id] = true
+		if _, err := client.ListNodeAllocations(ctx, id); err != nil {
+			return panelCheckError(err)
+		}
 	}
 	return nil
+}
+
+func panelCheckError(err error) error {
+	if errors.Is(err, pelican.ErrUnauthorized) {
+		return management.ErrPanelAuthentication
+	}
+	return management.ErrPanelPermissions
 }

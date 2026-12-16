@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/actioncontrol"
 	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
 	"github.com/zurco34/pelican-mc-router/internal/bootstrap"
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
@@ -59,6 +61,28 @@ func Run(ctx context.Context) error {
 	secretReader, err := secretfile.New(cfg.Secrets.Directory)
 	if err != nil {
 		return fmt.Errorf("create secret reader: %w", err)
+	}
+
+	var vault *credentials.Vault
+	if dir := cfg.Secrets.EncryptionKeyDirectory; dir != "" {
+		keyInfo, keyErr := os.Stat(dir)
+		secretInfo, secretErr := os.Stat(cfg.Secrets.Directory)
+		if keyErr != nil || secretErr != nil || os.SameFile(keyInfo, secretInfo) {
+			return errors.New("credential key directory must be separate from mounted API secrets")
+		}
+		keyReader, err := secretfile.New(dir)
+		if err != nil {
+			return fmt.Errorf("open credential key directory: %w", err)
+		}
+		raw, err := keyReader.Read("keyring")
+		if err != nil {
+			return fmt.Errorf("read credential keyring: %w", err)
+		}
+		vault, err = credentials.New(raw)
+		clear(raw)
+		if err != nil {
+			return err
+		}
 	}
 
 	var panelTransport pelican.TransportFactory
@@ -123,7 +147,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		reconciliationMetrics,
 		toRetryConfig(cfg.Retry),
-	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read))
+	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read)).WithCredentialVault(vault)
 	refresher.WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(historyStore))
 	refresher.WithPolicySource(routePolicyStore)
 	refresher.WithDiscovery(discovery.NewStore(db), runtime.NewSnapshotStore(db,
@@ -193,7 +217,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithConfiguration(configurationManager, routeController.(router.RouteObserver), api.DeploymentInfo{Backend: cfg.Router.Backend, ManualCIDRs: cfg.Router.ManualCIDRs, ManualDNSSuffixes: cfg.Router.ManualDNSSuffixes, MonitoringCIDRs: cfg.Monitoring.CIDRs, MonitoringDNSSuffixes: cfg.Monitoring.DNSSuffixes, PanelCIDRs: cfg.Management.PanelCIDRs, PanelDNSSuffixes: cfg.Management.PanelDNSSuffixes}).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
+	).WithConfiguration(configurationManager, routeController.(router.RouteObserver), api.DeploymentInfo{Backend: cfg.Router.Backend, BrowserCredentials: vault != nil, OIDCConfigured: cfg.DashboardAuth.Enabled, ManualCIDRs: cfg.Router.ManualCIDRs, ManualDNSSuffixes: cfg.Router.ManualDNSSuffixes, MonitoringCIDRs: cfg.Monitoring.CIDRs, MonitoringDNSSuffixes: cfg.Monitoring.DNSSuffixes, PanelCIDRs: cfg.Management.PanelCIDRs, PanelDNSSuffixes: cfg.Management.PanelDNSSuffixes}).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),

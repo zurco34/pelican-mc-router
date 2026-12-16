@@ -8,6 +8,16 @@
 <section class="card management-section"><div class="card-heading"><h2>Backup and recovery</h2></div><p class="management-note">Take an offline SQLite backup before upgrades and retain the previous image. Configuration export excludes credentials and mounted-secret references; it does not replace a database backup. Stop the active writer before restoring a matching database and image. Keep the data volume and separately protect mounted secrets.</p></section>
 {{end}}
 
+{{define "pelican"}}
+<div class="title-row"><h1>Pelican connection</h1></div>
+<section class="card management-section">
+<dl><dt>Last complete discovery</dt><dd>{{template "time" .Configuration.LastDiscoverySuccess}}</dd>
+<dt>Last successful reconciliation</dt><dd>{{template "time" .Reconciliation.LastSuccessAt}}</dd>
+<dt>Credential</dt><dd>{{if .Configuration.CredentialConfigured}}Configured{{else}}Unconfigured{{end}}</dd></dl>
+</section>
+{{if .CanConfigure}}{{template "configuration-form" .}}{{end}}
+{{end}}
+
 {{define "setup"}}
 <div class="title-row"><h1>Initial setup</h1></div><p class="notice">A deployment-mounted bootstrap token is required. This form contains no credentials. Setup locks after activation; normal management then requires your configured OIDC access.</p>
 {{template "configuration-form" .}}
@@ -16,15 +26,29 @@
 
 {{define "configuration-form"}}
 <section class="card management-section"><div class="card-heading"><h2>{{if eq .Page "setup"}}Connect Pelican{{else}}Runtime configuration{{end}}</h2></div>
-<form id="configuration-form" data-setup="{{eq .Page "setup"}}" data-revision="{{.Configuration.Revision}}" autocomplete="off">
+<form id="configuration-form" data-setup="{{eq .Page "setup"}}" data-revision="{{.Configuration.Revision}}" data-connection="{{eq .Page "pelican"}}" autocomplete="off">
 {{if ne .Page "setup"}}<textarea id="configuration-document" hidden readonly>{{json .Configuration.Configuration}}</textarea>{{end}}
 <fieldset><legend class="sr">Connection and runtime settings</legend>
-{{if eq .Page "setup"}}<label>Bootstrap token<input type="password" name="bootstrap_token" required autocomplete="off" spellcheck="false"></label>{{end}}
+{{if eq .Page "setup"}}
+<div data-setup-step><h3 tabindex="-1">Bootstrap authentication</h3>
+<label>Bootstrap token<input type="password" name="bootstrap_token" required autocomplete="off" spellcheck="false"></label></div>
+<div data-setup-step hidden><h3 tabindex="-1">Administrator access</h3>
+<p>{{if .Deployment.OIDCConfigured}}Deployment OIDC is enabled. Confirm your reverse proxy forwards verified operator tokens before activating.{{else}}Configure the OIDC issuer, audience and operator role in the deployment, then restart. You need that access to manage the application after activation.{{end}}</p></div>
+<div data-setup-step hidden><h3 tabindex="-1">Pelican connection and permissions</h3>
+{{end}}
 <label>Pelican Application API URL<input name="panel_url" type="url" required value="{{.Configuration.Configuration.PanelURL}}" placeholder="https://panel.example.net/api/application" autocomplete="off"></label>
-<label>Mounted Pelican secret name<input name="secret_name" autocomplete="off" placeholder="{{if eq .Page "setup"}}pelican-api-key{{else}}Leave blank to keep the current credential{{end}}" {{if eq .Page "setup"}}required{{end}}></label>
-<p class="muted">Enter a mounted file's bounded name, never an API key or filesystem path. Secret values and current file references are not returned by the application. The Pelican endpoint must pass the deployment network policy.</p>
-<label>Base Minecraft domain<input name="router_domain" required value="{{.Configuration.Configuration.RouterDomain}}" placeholder="mc.example.net"></label>
-{{if ne .Page "setup"}}
+<label>Mounted Pelican secret name<input name="secret_name" autocomplete="off" placeholder="{{if eq .Page "setup"}}pelican-api-key{{else}}Leave blank to keep the current credential{{end}}"></label>
+{{if or .Configuration.BrowserCredentials .Deployment.BrowserCredentials}}<label>New Application API key<input type="password" name="pelican_api_key" autocomplete="new-password" spellcheck="false" maxlength="4096"></label>{{end}}
+<p class="muted">Use a mounted secret name or enter a new API key if encryption is configured. Leave both blank to retain the saved credential.</p>
+{{if eq .Page "setup"}}
+<button type="button" id="test-panel">Test Pelican</button></div>
+<div data-setup-step hidden><h3 tabindex="-1">Routing and Minecraft domain</h3>
+<p>Deployment routing backend: <strong>{{or .Deployment.Backend "deployment-managed"}}</strong>. Choose the backend and authorize the panel and proxy networks in the deployment before continuing. Configure DNS to point player domains to the Minecraft proxy.</p>
+<button type="button" id="test-backend">Test routing backend</button>
+{{end}}
+<label {{if eq .Page "pelican"}}hidden{{end}}>Base Minecraft domain<input name="router_domain" required value="{{.Configuration.Configuration.RouterDomain}}" placeholder="mc.example.net"></label>
+{{if eq .Page "setup"}}</div><div data-setup-step hidden><h3 tabindex="-1">Discover servers and review routes</h3><p>Preview to validate network policy, discover servers and review desired routes. Confirm to save and activate the configuration.</p>{{end}}
+{{if eq .Page "settings"}}
 <label>Discovery interval, seconds<input type="number" name="discovery_interval" step="0.001" min="0.001" max="86400" required value="{{.Configuration.Configuration.Options.DiscoveryIntervalSeconds}}"></label>
 <div class="management-grid"><label>Monitoring interval, seconds<input type="number" name="monitor_interval" min="10" max="86400" required value="{{.Configuration.Configuration.Options.Monitoring.IntervalSeconds}}"></label><label>Per-server timeout, milliseconds<input type="number" name="monitor_timeout" min="100" max="10000" required value="{{.Configuration.Configuration.Options.Monitoring.TimeoutMS}}"></label><label>Monitoring workers<input type="number" name="monitor_workers" min="1" max="16" required value="{{.Configuration.Configuration.Options.Monitoring.Concurrency}}"></label><label>Public Minecraft port<input type="number" name="public_port" min="1" max="65535" required value="{{.Configuration.Configuration.Options.Monitoring.PublicPort}}"></label></div>
 <label>Expected public proxy IPs, comma-separated<input name="expected_proxy_ips" value="{{join .Configuration.Configuration.Options.Monitoring.ExpectedProxyIPs}}" placeholder="203.0.113.90, 2001:db8::90"></label>
@@ -32,7 +56,8 @@
 <label>Import configuration<input type="file" id="configuration-import" accept="application/json,.json"></label><p class="muted">Import loads a candidate for review. Preview and confirmation are required before applying the complete document, including registered servers and discovery rules.</p>
 <div class="management-links"><a href="/dashboard/servers">Manage servers, domains and aliases</a><a href="/dashboard/discovery">Configure eggs and node fallbacks</a><a href="/dashboard/diagnostics">Inspect monitoring</a></div>
 {{end}}
-<div class="toolbar"><button type="button" id="test-panel">Test Pelican</button><button type="button" id="test-backend">Test routing backend</button><button type="submit" class="primary">Preview configuration</button><button type="button" class="primary" id="apply-configuration" disabled>Apply configuration</button></div>
+<div class="toolbar">{{if ne .Page "setup"}}<button type="button" id="test-panel">Test Pelican</button><button type="button" id="test-backend">Test routing backend</button>{{end}}<button type="submit" class="primary">Preview configuration</button><button type="button" class="primary" id="apply-configuration" disabled>Apply configuration</button></div>
+{{if eq .Page "setup"}}</div><div class="toolbar"><button type="button" id="setup-back" hidden>Back</button><button type="button" id="setup-next">Continue</button></div>{{end}}
 </fieldset><p id="configuration-feedback" role="status"></p>
 </form></section>
 <section id="configuration-preview" class="card table-card" hidden><div class="card-heading"><h2>Desired route preview</h2></div><p id="configuration-summary" class="management-note"></p><table><thead><tr><th>Domain</th><th>Server identity</th><th>Destination</th></tr></thead><tbody id="configuration-preview-rows"></tbody></table></section>

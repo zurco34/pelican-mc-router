@@ -34,3 +34,7 @@ go.work.sum
 # Python development/test caches
 __pycache__/
 *.py[cod]
+
+# Deployment secrets and new credential encryption keyrings
+/credential-keys/
+/secrets/

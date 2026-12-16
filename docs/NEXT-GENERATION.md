@@ -28,10 +28,10 @@ require explicit final review. The existing release authorization is untouched.
 
 ### 2. Browser configuration
 
-- [ ] Operator connection test/save/rotation with actionable permission results.
-- [ ] Encrypted credentials with a separate mounted key, mounted-secret fallback,
+- [x] Operator connection test/save/rotation with actionable permission results.
+- [x] Encrypted credentials with a separate mounted key, mounted-secret fallback,
   protected mutations, redaction, and backup/rotation documentation.
-- [ ] Guided setup and preview with deployment boundaries explained. Fresh/upgrade
+- [x] Guided setup and preview with deployment boundaries explained. Fresh/upgrade
   examples, validation and minimal/advanced Compose documentation.
 
 ### 3. Historical monitoring

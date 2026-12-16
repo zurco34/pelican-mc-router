@@ -5,6 +5,7 @@
 - Commit managed server changes and recovery snapshots atomically. Record pending route writes and persist a recovery warning after interrupted or unsuccessful compensation.
 - Allow validated independent manual changes during Pelican outages when compatible cached inventory is available. Keep unrelated routes and prevent duplicate browser retries through stable registration identities.
 - Rotate monitoring across large inventories and time-limited scans.
+- Add guided setup and a dedicated Pelican connection page with bounded permissions testing and optional encrypted browser credential rotation.
 
 ## v2.0.0
 

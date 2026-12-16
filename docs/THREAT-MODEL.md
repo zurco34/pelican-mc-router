@@ -132,3 +132,16 @@ state. Cached status pointers are detached across readers. The real OIDC
 issuer/JWKS and both real routing engines are exercised in automated tests.
 Trusted local filesystem administration and the one-writer boundary remain
 explicit assumptions, including responsiveness of mounted filesystems.
+
+## Browser-provisioned Pelican credentials
+
+Browser writes use the existing operator or mounted bootstrap authorization,
+CSRF and action limits. Explicit panel CIDR/DNS policy pins outbound connections
+and the client refuses redirects. AES-256-GCM with random nonces protects
+credentials in snapshots of SQLite, including pending setup. Associated data
+binds ciphertext to the exact panel URL. The independently mounted owner-only
+keyring must stay outside the database and API secret directory. Credential
+material is limited to the write request, internal client and protected
+ciphertext. Export, history, logs, metrics and dashboards omit it. A failed
+replacement leaves the working connection unchanged. The host and trusted
+authentication proxy remain responsible for protecting request bodies.
