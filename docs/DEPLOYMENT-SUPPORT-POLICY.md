@@ -17,8 +17,9 @@ images, never `latest`.
 SQLite is a single-node local state store. Migrations are forward-only and
 checksum-verified. Take an offline backup before an upgrade, restore only to a
 new offline target, and use the release lifecycle matrix for verification.
-Operational history and Prometheus process metrics are bounded/process-local;
-they are not durable historical telemetry.
+Operational, action and configuration history are persisted in SQLite with
+bounded retention. Prometheus process metrics and monitoring observations are
+process-local and reset on restart; they are not durable historical telemetry.
 
 ## Security and support boundary
 
