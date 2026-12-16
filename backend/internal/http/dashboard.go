@@ -16,9 +16,18 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 )
 
+type publicChoice struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+}
+
 type dashboardPageModel struct {
+	PublicStatus                    publicstatus.Settings
+	PublicChoices                   []publicChoice
 	DNS                             dnsmanagement.Snapshot
 	Notifications                   notifications.Snapshot
 	Configuration                   management.Snapshot

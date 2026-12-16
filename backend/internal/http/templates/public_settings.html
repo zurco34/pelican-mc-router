@@ -1,0 +1,33 @@
+{{define "public-status-settings"}}
+<div class="title-row"><h1>Public status page</h1>{{if .PublicStatus.Enabled}}<a href="/status">View public page</a>{{end}}</div>
+<section class="card management-section">
+  <p>Publish selected Minecraft server names and their player connection domains at <code>/status</code>.</p>
+  {{if .CanConfigure}}
+  <form id="public-settings" data-revision="{{.PublicStatus.Revision}}">
+    <fieldset>
+      <legend>Publication settings</legend>
+      <label><input type="checkbox" name="enabled" {{if .PublicStatus.Enabled}}checked{{end}}> Enable public page</label>
+      <label>Public title <input name="title" maxlength="80" required value="{{.PublicStatus.Title}}"></label>
+      <label>Public description <input name="description" maxlength="240" value="{{.PublicStatus.Description}}"></label>
+      <label><input type="checkbox" name="players" {{if .PublicStatus.ShowPlayers}}checked{{end}}> Show player counts</label>
+      <label><input type="checkbox" name="version" {{if .PublicStatus.ShowVersion}}checked{{end}}> Show Minecraft version</label>
+      <h2>Selected servers</h2>
+      <textarea id="public-server-choices" readonly hidden>{{json .PublicChoices}}</textarea>
+      <textarea id="public-saved-entries" readonly hidden>{{json .PublicStatus.Servers}}</textarea>
+      <div id="public-entries"></div>
+      <div class="toolbar"><button type="button" id="public-add">Add server</button><button type="submit" class="primary">Save publication settings</button></div>
+    </fieldset>
+    <p role="status" id="public-feedback"></p>
+  </form>
+  <template id="public-entry-template">
+    <fieldset class="dns-record">
+      <legend>Published server</legend>
+      <label>Managed server <select name="server" required></select></label>
+      <label>Public display name <input name="public_name" maxlength="100" required></label>
+      <label>Player connection address <select name="address" required></select></label>
+      <button type="button" data-public-remove>Remove</button>
+    </fieldset>
+  </template>
+  {{else}}<p>Status page {{if .PublicStatus.Enabled}}enabled{{else}}disabled{{end}}. {{len .PublicStatus.Servers}} selected servers.</p>{{end}}
+</section>
+{{end}}

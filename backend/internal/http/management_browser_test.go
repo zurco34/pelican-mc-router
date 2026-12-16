@@ -28,6 +28,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
+	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
 	"github.com/zurco34/pelican-mc-router/internal/router/infrared"
@@ -122,13 +123,26 @@ func TestManagementBrowser(t *testing.T) {
 		return fakeDNS, nil
 	})
 
+	publisher := publicstatus.New(db, func(_ context.Context, entries []publicstatus.Entry) ([]publicstatus.Observation, error) {
+		routes, err := manager.Routing().Routes(t.Context())
+		if err != nil {
+			return nil, err
+		}
+		domains := map[string][]string{}
+		for _, route := range routes {
+			domains[route.ServerID] = append(domains[route.ServerID], route.Hostname)
+		}
+		count, maximum, uptime := 4, 20, int64(110)
+		return []publicstatus.Observation{{ID: "auto-uuid", Domains: domains["auto-uuid"], State: "online", CheckedAt: time.Now(), Players: &count, MaxPlayers: &maximum, Version: "Fixture Java", UptimeSeconds: &uptime}}, nil
+	})
+
 	setupService := setup.NewService(store, nil, nil)
 	serve := func(role string) *httptest.Server {
 		auth := fakeDashboardAuthorizer{}
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithPublicStatus(publisher).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {

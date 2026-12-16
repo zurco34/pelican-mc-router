@@ -21,6 +21,7 @@ const (
 	ActionNotificationTest
 	ActionDNSWrite
 	ActionDNSPreview
+	ActionPublicStatus
 
 	actionCount
 )

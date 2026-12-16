@@ -73,6 +73,7 @@ and monitoring need their own explicit CIDR/DNS policies. Generated routes are
 | Manual servers, overrides, aliases, linking, ownership | [Server management](docs/MANUAL-SERVERS.md) |
 | Custom eggs, ignored servers, fallbacks and stale inventory | [Discovery](docs/DISCOVERY.md) |
 | Availability, DNS/SRV, connectivity and routing evidence | [Diagnostics](docs/DIAGNOSTICS.md) |
+| Optional public Minecraft status and publication controls | [Public status](docs/PUBLIC-STATUS.md) |
 | Symptoms and recovery actions | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | API contract and compatibility | [OpenAPI](docs/api/openapi.yaml), [API policy](docs/API-COMPATIBILITY.md) |
 | Supported platforms, versions and limitations | [Support policy](docs/DEPLOYMENT-SUPPORT-POLICY.md) |

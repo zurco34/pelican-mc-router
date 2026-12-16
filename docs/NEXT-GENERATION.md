@@ -66,8 +66,11 @@ cleanup and viewer/CSRF rejection. Provider writes were synthetic only. See
 
 ### 6. Public status
 
-- [ ] Disabled-by-default public page with explicit publication and per-field controls.
-- [ ] Test allowlisted public data, private-boundary separation and responsive themes.
+- [x] Disabled-by-default public page with explicit publication and per-field controls.
+- [x] Test allowlisted public data, private-boundary separation and responsive themes.
+
+The public page publishes only selected addresses and branding. Chromium tests
+exercise publication, unpublication and theme persistence at desktop and mobile widths.
 
 ### 7. Multiple panels
 

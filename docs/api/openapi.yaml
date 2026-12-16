@@ -309,6 +309,46 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /status:
+    get:
+      operationId: publicMinecraftStatus
+      summary: Optional public status HTML with selected public fields.
+      security: []
+      responses:
+        '200': {description: Public status page, content: {text/html: {schema: {type: string}}}}
+        '404': {description: Public status disabled}
+        '503': {description: Rendering unavailable}
+  /dashboard/public-status:
+    get:
+      operationId: dashboardPublicStatusSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/public-status:
+    get:
+      operationId: getPublicStatusSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Private publication settings, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePublicStatusSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+      responses:
+        '200': {description: Saved publication settings, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /dashboard/dns:
     get:
       operationId: dashboardDNSManagement
@@ -746,6 +786,28 @@ components:
               aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
               excluded: {type: boolean}
               configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    PublicStatusSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, enabled, title, description, show_players, show_version, servers]
+      properties:
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        title: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 240}
+        show_players: {type: boolean}
+        show_version: {type: boolean}
+        servers:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, address]
+            properties:
+              id: {type: string, maxLength: 128}
+              name: {type: string, maxLength: 100}
+              address: {type: string, maxLength: 253}
     DNSRecord:
       type: object
       required: [name, type, ttl]

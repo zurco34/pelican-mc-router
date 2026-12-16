@@ -462,3 +462,12 @@ td a:hover { color: var(--accent); }
 #dns-form input:not([type="checkbox"]), #dns-form select { display: block; max-width: 100%; width: 100%; }
 #dns-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }
 .dns-record { margin-bottom: 0.75rem; border: 1px solid var(--border); }
+
+.public-status header { justify-content: space-between; }
+.public-status main { width: min(100%, 1000px); }
+.public-status .badge { text-transform: capitalize; }
+.public-status dl, #public-entries { overflow-wrap: anywhere; }
+#public-settings fieldset { min-width: 0; }
+#public-settings label { display: block; margin: 0.5rem 0; }
+#public-settings input:not([type="checkbox"]), #public-settings select { display: block; max-width: 100%; width: 100%; }
+#public-settings .toolbar { gap: 0.5rem; }

@@ -55,6 +55,36 @@ with sync_playwright() as driver:
     expect(page.get_by_role("heading", name="Pelican connection", exact=True)).to_be_visible()
     expect(page.locator('[name="pelican_api_key"]')).to_have_value("")
     assert "fixture-pelican-value" not in page.content()
+    assert page.request.get(viewer + "/status").status == 404
+    page.goto(operator + "/dashboard/public-status")
+    page.locator('#public-settings [name="enabled"]').check()
+    page.locator('#public-settings [name="players"]').check()
+    page.locator("#public-add").click()
+    page.locator('#public-entries [name="server"]').select_option("auto-uuid")
+    page.locator('#public-entries [name="public_name"]').fill("Community Minecraft")
+    page.get_by_role("button", name="Save publication settings").click()
+    expect(page.locator("#public-feedback")).to_contain_text("published")
+    public = browser.new_page(viewport={"width":390,"height":844})
+    public.goto(viewer + "/status")
+    expect(public.locator("main")).to_contain_text("Community Minecraft")
+    expect(public.locator("main")).to_contain_text("automatic.mc.example.test")
+    expect(public.locator("main")).to_contain_text("4 / 20")
+    expect(public.locator("main")).to_contain_text("1m50s")
+    for private_value in ("auto-uuid", "Fixture Java", "192.0.2.3", "bootstrap_token", "/dashboard/"):
+        assert private_value not in public.content()
+    public.locator("#theme-toggle").select_option("dark")
+    public.reload()
+    assert public.locator("html").get_attribute("data-theme") == "dark"
+    for width in (320,390,1440):
+        public.set_viewport_size({"width":width,"height":844})
+        assert public.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if output := os.environ.get("MANAGEMENT_SCREENSHOTS"):
+        public.screenshot(path=str(Path(output) / "public-status-dark.png"), full_page=True)
+    public.close()
+    page.locator('#public-settings [name="enabled"]').uncheck()
+    page.get_by_role("button", name="Save publication settings").click()
+    expect(page.locator("#public-feedback")).to_contain_text("disabled")
+    assert page.request.get(viewer + "/status").status == 404
     page.goto(operator + "/dashboard/notifications")
     alert_form = page.locator('form[data-channel="http"]')
     alert_form.locator('[name="endpoint"]').fill(webhook)

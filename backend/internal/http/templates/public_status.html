@@ -1,0 +1,33 @@
+{{define "public-status"}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title>
+<script>{{themeInit}}</script>
+<style>{{styles}}</style>
+</head>
+<body class="public-status">
+<header><strong>{{.Title}}</strong><label class="appearance"><span class="sr">Appearance</span><select id="theme-toggle"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
+<main>
+  <h1>{{.Title}}</h1>
+  {{if .Description}}<p>{{.Description}}</p>{{end}}
+  <p class="freshness">Status updated {{template "time" .UpdatedAt}}</p>
+  <div class="management-grid">
+  {{range .Servers}}
+    <section class="card management-section">
+      <div class="title-row"><h2>{{.Name}}</h2><span class="badge {{.State}}">{{label .State}}</span></div>
+      <dl><dt>Connect in Minecraft</dt><dd><code>{{.Address}}</code></dd>
+      {{if and .Players .MaxPlayers}}<dt>Players</dt><dd>{{.Players}} / {{.MaxPlayers}}</dd>{{end}}
+      {{if .Version}}<dt>Minecraft version</dt><dd>{{.Version}}</dd>{{end}}
+      {{if .UptimeSeconds}}<dt>Observed uptime</dt><dd>{{publicDuration .UptimeSeconds}}</dd>{{end}}
+      </dl>
+    </section>
+  {{else}}<p class="notice">No servers are currently published.</p>{{end}}
+  </div>
+</main>
+<script>{{publicTheme}}</script>
+</body>
+</html>
+{{end}}

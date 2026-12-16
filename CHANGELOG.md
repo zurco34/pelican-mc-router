@@ -9,6 +9,7 @@
 - Add bounded SQLite monitoring history, responsive per-server graphs and control-plane incident totals.
 - Add encrypted Discord/HTTPS webhook settings, event grouping, bounded retries and delivery history.
 - Add optional Cloudflare DNS automation with encrypted tokens, read-only previews, ownership-aware convergence and drift checks.
+- Add an optional public status page with explicit server publication, branding and player/version visibility controls.
 
 ## v2.0.0
 
