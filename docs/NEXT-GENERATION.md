@@ -94,8 +94,15 @@ WCAG checks. See [candidate screenshots](DESIGN-SYSTEM.md#next-generation-candid
 
 ### 9. Production hardening
 
-- [ ] Review trust boundaries, persistence, resources, provider integrations and containers.
-- [ ] Security/contribution policies, dependency automation, pinned Actions, reproducible candidate checks.
+- [x] Review trust boundaries, persistence, resources, provider integrations and containers.
+- [x] Security/contribution policies, dependency automation, pinned Actions, reproducible candidate checks.
+
+The candidate restricts public version tokens, checks authorization on all
+added management surfaces, excludes deployment secrets from build contexts and
+pins upstream action commits and container manifests. Firefox and Chromium
+passed alongside the native Podman production image smoke test. The Go
+vulnerability scan reported no findings. See [the threat model](THREAT-MODEL.md)
+for remaining assumptions and the [security policy](../SECURITY.md) for reporting.
 
 ### 10. Release candidate
 

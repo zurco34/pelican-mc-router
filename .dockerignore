@@ -9,6 +9,11 @@
 **/.env
 **/.env.*
 !**/.env.example
+**/secrets
+**/credential-keys
+**/*.db
+**/*.db-wal
+**/*.db-shm
 
 backend/data
 backend/coverage.out

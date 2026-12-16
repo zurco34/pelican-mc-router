@@ -30,6 +30,11 @@ authorization classes and actual inventory responses.
 
 ## Browser
 
+Use `DASHBOARD_FIREFOX=1` with Playwright Firefox installed to add the Gecko
+theme, mobile overflow, filtering and keyboard navigation smoke test. CI runs
+these checks alongside the Chromium workflows. Set `DASHBOARD_AXE` to an
+installed axe-core script for WCAG checks during the Chromium workflows.
+
 From the repository root, use an isolated test environment. Python and
 Playwright are development tools only. The test build tag starts ephemeral
 loopback Go servers with synthetic discovery, real planning, test authorizers

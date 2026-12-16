@@ -12,6 +12,8 @@
 - Add an optional public status page with explicit server publication, branding and player/version visibility controls.
 - Add multiple Pelican panels, panel-scoped identities, independent discovery rules and credentials, and a combined filterable inventory.
 - Group management navigation by task, refine mobile controls and clarify setup progress and related settings.
+- Omit arbitrary Minecraft version banners from public status. Exclude local secrets and SQLite files from build contexts.
+- Pin CI actions and container base manifests, add scheduled Go vulnerability scanning and dependency update PRs, and exercise mobile navigation and appearance in Firefox.
 
 ## v2.0.0
 

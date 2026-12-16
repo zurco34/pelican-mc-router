@@ -1,9 +1,6 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
-ARG GO_VERSION=1.26.12
-ARG ALPINE_VERSION=3.24
-
-FROM golang:${GO_VERSION}-bookworm AS build
+FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -37,7 +34,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
         -o /out/sqlite-recovery \
         ./cmd/sqlite-recovery
 
-FROM alpine:${ALPINE_VERSION} AS runtime
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown

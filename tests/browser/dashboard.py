@@ -37,6 +37,11 @@ def open_profile(driver, profile):
     page.on("console", lambda msg: errors.append(msg.text) if "Content Security Policy" in msg.text else None)
     page.on("request", lambda req: errors.append("external request")
             if not req.url.startswith((origin + "/", empty + "/", unavailable + "/")) else None)
+    track_initial_scheme(page)
+    return page
+
+
+def track_initial_scheme(page):
     # Inspect the resolved scheme at the first animation frame with styles.
     page.add_init_script("""
         requestAnimationFrame(function inspect() {
@@ -44,7 +49,6 @@ def open_profile(driver, profile):
           window.initialScheme = getComputedStyle(document.documentElement).colorScheme;
         });
     """)
-    return page
 
 
 def scheme(page, theme, resolved, initial=False):
@@ -194,3 +198,22 @@ def dashboard(driver, profile):
 
 with TemporaryDirectory() as profile, sync_playwright() as driver:
     dashboard(driver, profile)
+    if os.environ.get("DASHBOARD_FIREFOX"):
+        firefox = driver.firefox.launch()
+        page = firefox.new_page(viewport={"width":390,"height":844}, color_scheme="dark")
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        track_initial_scheme(page)
+        page.goto(origin + "/dashboard/servers")
+        scheme(page, "system", "dark", True)
+        fits(page)
+        page.locator("#theme-toggle").select_option("light")
+        page.reload()
+        scheme(page, "light", "light", True)
+        page.locator("#inventory-search").fill("Birch")
+        expect(page.locator("#visible-count")).to_contain_text("1 of")
+        page.locator("#nav-toggle").click()
+        page.get_by_role("navigation", name="Management").get_by_role("link", name="Overview").focus()
+        page.keyboard.press("Escape")
+        expect(page.locator("#nav-toggle")).to_be_focused()
+        assert not errors, errors
+        firefox.close()

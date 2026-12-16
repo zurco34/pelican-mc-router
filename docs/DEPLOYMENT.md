@@ -715,6 +715,15 @@ conflicts and reconcile as an operator. The application uses the last committed
 configuration and a compatible saved inventory during startup recovery. Keep a
 verified pre-upgrade backup and use the matching older image for rollback.
 
+## Building a local Podman image
+
+Use the Docker-compatible image format to retain the declared health check when
+building from source with Podman.
+
+```bash
+podman build --format docker --file docker/Dockerfile --tag pelican-mc-router:local .
+```
+
 ## Guided installation with browser credentials
 
 Use the base Compose file for mounted API secrets. To provision keys in the
