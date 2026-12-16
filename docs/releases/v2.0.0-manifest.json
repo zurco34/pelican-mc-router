@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "revision": "a1fc4933479172badafeac8dc25e1f764144d2e7",
+  "image": "ghcr.io/zurco34/pelican-mc-router",
+  "digest": "sha256:d8fdc05e6373d09c18079d38c0a745304a863c9738e69d342267ba156b2c1736",
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "source_fingerprint": "82745ce4ebe4facf36e1a4fe50d42da92fe71c4114720b3b446aaf818aaf869d",
+  "aliases": [
+    "2.0",
+    "2",
+    "latest"
+  ]
+}

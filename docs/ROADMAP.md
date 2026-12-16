@@ -9,7 +9,8 @@ The v1.4.0 milestone is approved and merged through [PR #126](https://github.com
 The v1.5.0 milestone is approved and merged through [PR #127](https://github.com/zurco34/pelican-mc-router/pull/127).
 The v1.6.0 milestone is approved and merged through [PR #128](https://github.com/zurco34/pelican-mc-router/pull/128).
 The v1.7.0 milestone is approved and merged through [PR #129](https://github.com/zurco34/pelican-mc-router/pull/129).
-The user authorized completion, merge and release of v2.0.0 after validation. Its checklist tracks preparation; publication evidence is recorded in the release workflow and artifact manifest.
+The v2.0.0 milestone is complete and [released](https://github.com/zurco34/pelican-mc-router/releases/tag/v2.0.0) under explicit user approval.
+[Publication verification](releases/v2.0.0-verification.md) records the exact tested source, immutable image digest and successful workflows. All seven milestones are complete; optional future features remain outside this delivery.
 A checkmark indicates completed implementation and validation. See the
 changelog for published releases. Later milestones remain gated.
 
@@ -19,7 +20,7 @@ changelog for published releases. Later milestones remain gated.
 - [x] [v1.5.0 — Monitoring and diagnostics](milestones/v1.5.0-diagnostics.md)
 - [x] [v1.6.0 — Complete management interface](milestones/v1.6.0-management-interface.md)
 - [x] [v1.7.0 — Production hardening](milestones/v1.7.0-production-hardening.md)
-- [ ] [v2.0.0 — Feature-complete release](milestones/v2.0.0-release.md)
+- [x] [v2.0.0 — Feature-complete release](milestones/v2.0.0-release.md)
 
 ## Delivery gates
 

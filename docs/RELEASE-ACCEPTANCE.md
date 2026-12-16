@@ -43,15 +43,17 @@ On Arch/Omarchy Linux amd64 with Go 1.26.12, all of the following passed:
 
 Rootless Podman is 6.2.1; the local Docker Compose client is 5.8.1. The local
 Docker daemon is inaccessible, so real Docker deployment and amd64/arm64 runtime
-checks are enforced in Actions. No local arm64 pass is claimed. Release
-preparation must not merge until all final-head workflows succeed. Main CI
-and source-bound publication then repeat required platform/artifact checks.
+checks are enforced in Actions. No local arm64 pass is claimed. All final-head PR workflows passed before merge,
+including actual amd64/arm64 image boots. Exact-main Backend/Container CI passed,
+then promotion repeated both platform/runtime checks before and after registry
+publication. Independent public manifest/alias/tag checks and the published
+native Podman image smoke also passed. See the [publication receipt](releases/v2.0.0-verification.md).
 
 ## Publication evidence and limitations
 
 The final GitHub release at
 [the v2.0.0 release URL](https://github.com/zurco34/pelican-mc-router/releases/tag/v2.0.0)
-contains complete notes and `release-manifest.json` with revision, fingerprint,
+was published on 2026-12-16 with complete notes and `release-manifest.json` with revision, fingerprint,
 image index digest, aliases and platforms. Promotion logs record both platform
 boots before and after pushing. The tag must peel to that exact tested main
 revision; follow-up documentation never moves it. See [RELEASING](RELEASING.md).
