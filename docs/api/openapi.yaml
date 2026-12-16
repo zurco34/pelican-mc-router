@@ -309,6 +309,78 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /dashboard/dns:
+    get:
+      operationId: dashboardDNSManagement
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/dns:
+    get:
+      operationId: getDNSSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Credential-free DNS settings, content: {application/json: {schema: {$ref: '#/components/schemas/DNSSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: saveDNSSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSChange'}}}}
+      responses:
+        '204': {description: Reviewed DNS configuration saved}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/preview:
+    post:
+      operationId: previewDNSSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSChange'}}}}
+      responses:
+        '200': {description: Read-only DNS plan, content: {application/json: {schema: {$ref: '#/components/schemas/DNSPreview'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/test:
+    post:
+      operationId: testDNSProvider
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSTest'}}}}
+      responses:
+        '200': {description: Accessible zones, content: {application/json: {schema: {type: object, properties: {zones: {type: array, items: {type: object, properties: {id: {type: string}, name: {type: string}}}}}}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/reconcile:
+    post:
+      operationId: reconcileDNS
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      responses:
+        '204': {description: Saved owned records reconciled}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /dashboard/notifications:
     get:
       operationId: dashboardNotifications
@@ -674,6 +746,64 @@ components:
               aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
               excluded: {type: boolean}
               configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    DNSRecord:
+      type: object
+      required: [name, type, ttl]
+      properties:
+        name: {type: string}
+        type: {type: string}
+        ttl: {type: integer}
+        content: {type: string}
+        data:
+          type: object
+          properties:
+            priority: {type: integer}
+            weight: {type: integer}
+            port: {type: integer}
+            target: {type: string}
+    DNSDocument:
+      type: object
+      required: [enabled, records]
+      properties:
+        enabled: {type: boolean}
+        zone_id: {type: string}
+        zone_name: {type: string}
+        records: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DNSRecord'}}
+        revision: {type: integer, minimum: 0}
+    DNSChange:
+      allOf:
+        - {$ref: '#/components/schemas/DNSDocument'}
+        - type: object
+          properties:
+            api_token: {type: string, writeOnly: true, maxLength: 4096}
+            preview_token: {type: string}
+    DNSSnapshot:
+      allOf:
+        - {$ref: '#/components/schemas/DNSDocument'}
+        - type: object
+          properties:
+            available: {type: boolean}
+            credential_configured: {type: boolean}
+            state: {type: string}
+            checked_at: {type: [string, 'null'], format: date-time}
+    DNSTest:
+      type: object
+      properties:
+        api_token: {type: string, writeOnly: true, maxLength: 4096}
+        zone_id: {type: string}
+    DNSPreview:
+      type: object
+      properties:
+        conflict: {type: boolean}
+        preview_token: {type: string}
+        operations:
+          type: array
+          items:
+            type: object
+            properties:
+              action: {type: string, enum: [create, update, match, delete, forget, conflict]}
+              record: {$ref: '#/components/schemas/DNSRecord'}
+              current: {$ref: '#/components/schemas/DNSRecord'}
     NotificationSnapshot:
       type: object
       properties:

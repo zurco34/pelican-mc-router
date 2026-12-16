@@ -6,6 +6,7 @@ type OutboundPolicyConfig struct {
 }
 
 type Config struct {
+	DNSAutomation OutboundPolicyConfig `mapstructure:"dns_automation"`
 	Notifications OutboundPolicyConfig `mapstructure:"notifications"`
 	Management    ManagementConfig     `mapstructure:"management"`
 	Monitoring    MonitoringConfig     `mapstructure:"monitoring"`

@@ -457,3 +457,8 @@ td a:hover { color: var(--accent); }
 .notification-form label { display: block; margin: 0.5rem 0; }
 .notification-form input:not([type="checkbox"]) { display: block; width: 100%; }
 .notification-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }
+#dns-form fieldset { min-width: 0; }
+#dns-form label { display: block; margin: 0.5rem 0; }
+#dns-form input:not([type="checkbox"]), #dns-form select { display: block; max-width: 100%; width: 100%; }
+#dns-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }
+.dns-record { margin-bottom: 0.75rem; border: 1px solid var(--border); }

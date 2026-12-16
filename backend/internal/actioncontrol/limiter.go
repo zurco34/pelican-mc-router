@@ -19,6 +19,8 @@ const (
 	ActionConfigurationPreview
 	ActionNotificationWrite
 	ActionNotificationTest
+	ActionDNSWrite
+	ActionDNSPreview
 
 	actionCount
 )

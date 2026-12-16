@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
@@ -111,13 +114,21 @@ func TestManagementBrowser(t *testing.T) {
 		return webhook.Client().Transport, nil
 	})
 
+	fakeDNS := &browserDNSProvider{}
+	dns := dnsmanagement.New(db, vault, func(_ context.Context, key string) (dnsmanagement.Provider, error) {
+		if key != "synthetic-cloudflare-token" {
+			return nil, dnsmanagement.ErrUnavailable
+		}
+		return fakeDNS, nil
+	})
+
 	setupService := setup.NewService(store, nil, nil)
 	serve := func(role string) *httptest.Server {
 		auth := fakeDashboardAuthorizer{}
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {
@@ -158,4 +169,31 @@ func TestManagementBrowser(t *testing.T) {
 	if len(raw) == 0 {
 		t.Fatal("missing restored policy")
 	}
+}
+
+type browserDNSProvider struct {
+	mu      sync.Mutex
+	records []dnsmanagement.Record
+}
+
+func (d *browserDNSProvider) Zones(context.Context) ([]dnsmanagement.Zone, error) {
+	return []dnsmanagement.Zone{{ID: strings.Repeat("a", 32), Name: "example.test"}}, nil
+}
+func (d *browserDNSProvider) Records(context.Context, string) ([]dnsmanagement.Record, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]dnsmanagement.Record{}, d.records...), nil
+}
+func (d *browserDNSProvider) Create(_ context.Context, _ string, r dnsmanagement.Record) (dnsmanagement.Record, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	r.ID = strings.Repeat("b", 32)
+	d.records = append(d.records, r)
+	return r, nil
+}
+func (*browserDNSProvider) Update(context.Context, string, string, dnsmanagement.Record) error {
+	return errors.New("unexpected fixture update")
+}
+func (*browserDNSProvider) Delete(context.Context, string, string) error {
+	return errors.New("unexpected fixture delete")
 }

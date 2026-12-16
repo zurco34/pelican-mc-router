@@ -18,6 +18,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	api "github.com/zurco34/pelican-mc-router/internal/http"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
@@ -254,6 +255,16 @@ func Run(ctx context.Context) error {
 		apiServer.WithBootstrapAuthorization(authorizer)
 	}
 	apiServer.WithNotifications(alerts)
+	var cloudflareTransport pelican.TransportFactory
+	if cfg.DNSAutomation.CIDRs != "" {
+		policy, err := router.NewDestinationPolicy(cfg.DNSAutomation.CIDRs, cfg.DNSAutomation.DNSSuffixes)
+		if err != nil {
+			return fmt.Errorf("configure DNS provider network policy: %w", err)
+		}
+		cloudflareTransport = pelican.PinnedTransport(policy)
+	}
+	dnsService := dnsmanagement.New(db, vault, dnsmanagement.CloudflareFactory(cloudflareTransport))
+	apiServer.WithDNS(dnsService)
 
 	if cfg.DashboardAuth.Enabled {
 		authorizer, err := dashboardauth.New(ctx, cfg.DashboardAuth)
@@ -284,9 +295,10 @@ func Run(ctx context.Context) error {
 	return runLifecycle(ctx, server, func(runtimeCtx context.Context) error {
 		workerCtx, cancel := context.WithCancel(runtimeCtx)
 		defer cancel()
-		results := make(chan error, 3)
+		results := make(chan error, 4)
 		go func() { results <- monitor.Serve(workerCtx) }()
 		go func() { results <- alerts.Serve(workerCtx) }()
+		go func() { results <- dnsService.Serve(workerCtx) }()
 		go func() {
 			results <- runtimeScheduler.RunDynamic(workerCtx, func(ctx context.Context) (time.Duration, error) {
 				options, err := storedMonitoringOptions(ctx, optionsStore)
@@ -298,7 +310,7 @@ func Run(ctx context.Context) error {
 		}()
 		first := <-results
 		cancel()
-		return errors.Join(first, <-results, <-results)
+		return errors.Join(first, <-results, <-results, <-results)
 	})
 }
 

@@ -1,0 +1,49 @@
+{{define "dns"}}
+<div class="title-row"><h1>DNS management</h1></div>
+<p class="freshness">Synchronization {{label .DNS.State}} · Last check {{template "time" .DNS.CheckedAt}}</p>
+{{if not .DNS.Available}}<p class="notice">Configure the credential keyring and Cloudflare network policy to enable managed DNS.</p>{{end}}
+<section class="card management-section">
+{{if .CanConfigure}}
+<form id="dns-form" data-revision="{{.DNS.Revision}}" autocomplete="off">
+  <textarea id="dns-document" hidden readonly>{{json .DNS.Records}}</textarea>
+  <fieldset {{if not .DNS.Available}}disabled{{end}}>
+    <legend>Cloudflare configuration</legend>
+    <label>Enable automatic synchronization <input name="enabled" type="checkbox" {{if .DNS.Enabled}}checked{{end}}></label>
+    <label>New Cloudflare API token <input name="token" type="password" maxlength="4096" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
+    <label>Available zones <select id="dns-zones"><option value="">Test the connection to list zones</option></select></label>
+    <label>Zone ID <input name="zone_id" value="{{.DNS.ZoneID}}" maxlength="32"></label>
+    <label>Zone name <input name="zone_name" value="{{.DNS.ZoneName}}" maxlength="253" placeholder="example.net"></label>
+    <button type="button" id="dns-test">Test Cloudflare connection</button>
+    <h2>Desired records</h2>
+    <div id="dns-records"></div>
+    <button type="button" id="dns-add">Add record</button>
+    <div class="toolbar">
+      <button type="submit" class="primary">Preview records</button>
+      <button type="button" id="dns-save" disabled>Save configuration</button>
+      <button type="button" id="dns-sync" {{if not .DNS.Enabled}}disabled{{end}}>Synchronize saved records</button>
+    </div>
+  </fieldset>
+  <p id="dns-feedback" role="status"></p>
+</form>
+<template id="dns-row-template">
+  <fieldset class="dns-record">
+    <legend>DNS record</legend>
+    <div class="management-grid">
+      <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option><option>SRV</option></select></label>
+      <label>Record name <input name="name" required maxlength="253"></label>
+      <label>Address or target <input name="content" required maxlength="253"></label>
+      <label>TTL, seconds <input name="ttl" type="number" min="1" max="86400" required value="300"></label>
+      <label data-srv hidden>Port <input name="port" type="number" min="1" max="65535" value="25565"></label>
+      <label data-srv hidden>Priority <input name="priority" type="number" min="0" max="65535" value="0"></label>
+      <label data-srv hidden>Weight <input name="weight" type="number" min="0" max="65535" value="0"></label>
+    </div>
+    <button type="button" data-dns-remove>Remove record</button>
+  </fieldset>
+</template>
+<ul id="dns-preview" hidden aria-label="DNS change preview"></ul>
+{{else}}
+<dl><dt>Zone</dt><dd>{{or .DNS.ZoneName "Unconfigured"}}</dd><dt>Synchronization</dt><dd>{{if .DNS.Enabled}}Enabled{{else}}Disabled{{end}}</dd></dl>
+<p>Desired records: {{len .DNS.Records}}</p>
+{{end}}
+</section>
+{{end}}

@@ -82,6 +82,14 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
+		case "dns":
+			if s.dnsManagement != nil {
+				model.DNS, err = s.dnsManagement.Snapshot(ctx)
+			}
+			if s.dnsManagement == nil || err != nil {
+				model.StatusUnavailable = true
+				status = 503
+			}
 		case "notifications":
 			if s.notifications != nil {
 				model.Notifications, err = s.notifications.Snapshot(ctx)

@@ -74,6 +74,7 @@ type setupRequest struct {
 }
 
 type Server struct {
+	dnsManagement        dnsManager
 	notifications        notificationManager
 	configuration        configurationManager
 	backendObserver      router.RouteObserver
@@ -181,6 +182,12 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/dashboard/dns", s.managementViewer(s.dashboardPage("dns")))
+	router.Get("/api/v1/dns", s.managementViewer(s.readDNS))
+	router.Put("/api/v1/dns", s.managementOperator(s.changeDNS("save")))
+	router.Post("/api/v1/dns/preview", s.managementOperator(s.changeDNS("preview")))
+	router.Post("/api/v1/dns/test", s.managementOperator(s.changeDNS("test")))
+	router.Post("/api/v1/dns/reconcile", s.managementOperator(s.changeDNS("reconcile")))
 	router.Get("/dashboard/notifications", s.managementViewer(s.dashboardPage("notifications")))
 	router.Get("/api/v1/notifications", s.managementViewer(s.readNotifications))
 	router.Put("/api/v1/notifications/{channel}", s.managementOperator(s.changeNotification(false)))

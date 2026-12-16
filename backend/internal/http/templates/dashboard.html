@@ -59,6 +59,7 @@
         <a href="/dashboard/activity" aria-label="Activity" {{if eq .Page "activity"}}aria-current="page"{{end}}>{{template "icon" "clock"}}<span>Activity</span></a>
         <a href="/dashboard/settings" aria-label="Settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Settings</span></a>
         <a href="/dashboard/notifications" aria-label="Notifications" {{if eq .Page "notifications"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Notifications</span></a>
+        <a href="/dashboard/dns" aria-label="DNS management" {{if eq .Page "dns"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>DNS management</span></a>
         <a href="/dashboard/pelican" aria-label="Pelican connection" {{if eq .Page "pelican"}}aria-current="page"{{end}}>{{template "icon" "panel"}}<span>Pelican connection</span></a>
         <a href="/dashboard/about" aria-label="About" {{if eq .Page "about"}}aria-current="page"{{end}}>{{template "icon" "info"}}<span>About</span></a>
       </nav>
@@ -77,6 +78,7 @@
         <section class="card empty"><h1>Service error: dashboard status unavailable</h1><p>Try reloading this page in a moment.</p></section>
       {{else if eq .Page "setup"}}{{template "setup" .}}
  {{else if eq .Page "pelican"}}{{template "pelican" .}}
+ {{else if eq .Page "dns"}}{{template "dns" .}}
  {{else if eq .Page "notifications"}}{{template "notifications" .}}
  {{else if eq .Page "settings"}}{{template "settings" .}}
  {{else if eq .Page "activity"}}{{template "activity" .}}
@@ -98,7 +100,7 @@
 </body>
 </html>
 
-{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "pelican"}}Pelican connection{{else if eq .Page "notifications"}}Notifications{{else if eq .Page "settings"}}Settings{{else if eq .Page "activity"}}Activity{{else if eq .Page "about"}}About{{else if eq .Page "setup"}}Initial setup{{else if eq .Page "monitoring"}}Monitoring{{else if eq .Page "diagnostics"}}Diagnostics{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
+{{define "page-title"}}{{if eq .Page "servers"}}Minecraft Servers{{else if eq .Page "details"}}Server details{{else if eq .Page "pelican"}}Pelican connection{{else if eq .Page "dns"}}DNS management{{else if eq .Page "notifications"}}Notifications{{else if eq .Page "settings"}}Settings{{else if eq .Page "activity"}}Activity{{else if eq .Page "about"}}About{{else if eq .Page "setup"}}Initial setup{{else if eq .Page "monitoring"}}Monitoring{{else if eq .Page "diagnostics"}}Diagnostics{{else if eq .Page "discovery"}}Discovery{{else if eq .Page "routes"}}Routes{{else}}Overview{{end}}{{end}}
 
 {{define "time"}}{{if validTime .}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Never{{end}}{{end}}
 

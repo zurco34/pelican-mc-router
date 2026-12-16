@@ -56,8 +56,13 @@ test. Email is optional and deferred.
 
 ### 5. DNS automation
 
-- [ ] Disabled-by-default Cloudflare provider, test, zone selection and preview.
-- [ ] Scoped credentials, record ownership, safe cleanup, drift and fixture integration.
+- [x] Disabled-by-default Cloudflare provider, test, zone selection and preview.
+- [x] Scoped credentials, record ownership, safe cleanup, drift and fixture integration.
+
+Verified with a mocked Cloudflare HTTP API and browser fixture, including
+foreign collision, read-only preview, lost reply recovery, owned drift repair,
+cleanup and viewer/CSRF rejection. Provider writes were synthetic only. See
+[DNS management](DNS-MANAGEMENT.md) for zone bounds and concurrency assumptions.
 
 ### 6. Public status
 

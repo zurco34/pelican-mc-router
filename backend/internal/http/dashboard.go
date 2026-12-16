@@ -11,6 +11,7 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
 	"github.com/zurco34/pelican-mc-router/internal/notifications"
@@ -18,6 +19,7 @@ import (
 )
 
 type dashboardPageModel struct {
+	DNS                             dnsmanagement.Snapshot
 	Notifications                   notifications.Snapshot
 	Configuration                   management.Snapshot
 	ConfigurationEvents             []management.Event

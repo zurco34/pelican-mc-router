@@ -141,11 +141,11 @@ try:
     recovery("backup", "router.db", "before-upgrade.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 15)
+    inspect("router.db", 16)
     recovery("integrity", "router.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 15)
+    inspect("router.db", 16)
     before = hashlib.sha256((data / "router.db").read_bytes()).digest()
     run_server("old-server", expect_start=False)
     assert hashlib.sha256((data / "router.db").read_bytes()).digest() == before
