@@ -27,3 +27,15 @@ Configuration export has its own `schema_version: 1`. Unknown fields/versions
 are rejected rather than silently applied. SQLite schema versions are separate
 forward-only migration filenames. Neither API nor export version authorizes an
 in-place database downgrade. See the v1.1.0-to-v2.0.0 migration notes.
+
+## Next-generation candidate
+
+The primary panel continues using existing server IDs and policy revisions.
+Additional panels return stable panel-scoped IDs. Inventory and discovery
+responses can include panel metadata. Existing viewer and operator authority
+classes continue to apply to the management API. The disabled-by-default public
+status page lives at `/status` outside the versioned management API.
+
+Settings export keeps schema version 1 and covers the primary configuration
+and server policies. Additional panels, publication and encrypted integrations
+are recovered from SQLite backups and their separately mounted keyring.

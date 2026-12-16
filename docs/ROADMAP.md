@@ -24,6 +24,11 @@ changelog for published releases. Later milestones remain gated.
 
 ## Delivery gates
 
+The owner authorized all ten next-generation milestones on a single candidate
+branch with review after release-candidate validation. The historical approval
+gates below record the v2.0.0 development process. See the current [candidate
+checklist](NEXT-GENERATION.md) and [evaluation guide](releases/next-generation-candidate.md).
+
 1. Read AGENTS.md and relevant docs, inspect the implementation and working
    tree, synchronize with GitHub and branch from current main. Protect local work.
 2. Confirm baseline tests and the milestone checklist. Implement one milestone

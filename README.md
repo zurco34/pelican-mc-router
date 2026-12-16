@@ -79,6 +79,7 @@ and monitoring need their own explicit CIDR/DNS policies. Generated routes are
 | API contract and compatibility | [OpenAPI](docs/api/openapi.yaml), [API policy](docs/API-COMPATIBILITY.md) |
 | Supported platforms, versions and limitations | [Support policy](docs/DEPLOYMENT-SUPPORT-POLICY.md) |
 | Release changes and migration notes | [Release notes](docs/releases/v2.0.0.md), [changelog](CHANGELOG.md) |
+| Next-generation candidate evaluation, upgrades and rollback | [Candidate guide](docs/releases/next-generation-candidate.md) |
 | Vulnerability disclosure and deployment boundaries | [Security policy](SECURITY.md), [threat model](docs/THREAT-MODEL.md) |
 
 `/health` is liveness, `/ready` is readiness, and `/metrics` exposes bounded

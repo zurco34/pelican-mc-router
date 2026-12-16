@@ -106,7 +106,13 @@ for remaining assumptions and the [security policy](../SECURITY.md) for reportin
 
 ### 10. Release candidate
 
-- [ ] Full required local and CI matrix, real backends, amd64/arm64, fresh install and
-  both upgrade sources, recovery, performance and documented limits.
-- [ ] Complete documentation, screenshots, version recommendation and draft PR.
-- [ ] Stop for owner review before merge, tag, images or release publication.
+- [x] Complete the local Go, Chromium/Firefox, Compose, real-backend, fresh setup,
+  two-version upgrade, backup/rollback and performance checks.
+- [x] Provide candidate notes, screenshots, upgrade guidance, measured results
+  and a version recommendation.
+- [ ] Review the final [draft pull request checks](https://github.com/zurco34/pelican-mc-router/pull/132/checks),
+  including Docker and amd64/arm64 production images.
+- [ ] Owner product review and explicit approval before merge or publication.
+
+Recommended release version is **v2.1.0**. See [candidate notes](releases/next-generation-candidate.md)
+and the [testing and performance record](TESTING.md#next-generation-acceptance).
