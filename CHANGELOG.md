@@ -1,6 +1,13 @@
 # Changelog
 
-## v1.7.0 — Production hardening (unreleased candidate)
+## v2.0.0
+
+- Complete the automatic/manual Minecraft routing management platform with the functionality in the approved v1.2.0–v1.7.0 milestones below.
+- Finalize deployment, configuration, troubleshooting, API compatibility and support documentation with current Chromium screenshots.
+- Pin production examples to 2.0.0 and add source-bound, CI-gated release promotion, production runtime checks on amd64/arm64, immutable artifact verification and annotated release tags.
+- Preserve `/api/v1`; upgrade from v1.1.0 requires migrations 0008–0011 and an offline backup. See [complete release notes](docs/releases/v2.0.0.md).
+
+## v1.7.0 — approved and merged
 
 - Enforce browser CSRF across legacy and current mutation endpoints; preserve legacy non-browser bearer clients and make all bootstrap responses no-store.
 - Refuse credential redirects and noncanonical panel URLs, sanitize endpoint errors and bound panel response memory.

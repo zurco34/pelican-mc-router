@@ -69,6 +69,16 @@ jobs:
             exit 1
           fi
 
+      - name: Lint GitHub Actions workflows
+        working-directory: .
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          actionlint
+
+      - name: Test release authorization and publication safety
+        working-directory: .
+        run: python3 -m unittest discover -s scripts/testing -p 'test_*.py' -v
+
       - name: Verify modules
         run: go mod verify
 

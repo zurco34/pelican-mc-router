@@ -120,7 +120,7 @@ func TestDiagnosticsBrowser(t *testing.T) {
 		if !operator {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		return httptest.NewServer(NewServer(runtime.New(), setup, tracker, http.NotFoundHandler()).WithMonitoring(service).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.5.0-dev", Revision: "browser-fixture"})).Router())
+		return httptest.NewServer(NewServer(runtime.New(), setup, tracker, http.NotFoundHandler()).WithMonitoring(service).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).Router())
 	}
 	operator, viewer := serve(true), serve(false)
 	closed.Close()

@@ -3,37 +3,23 @@
 This guide deploys Pelican MC Router with the default and recommended
 `mc-router` backend.
 
-## Management interface (v1.2.0 candidate)
+## Management interface and installation order
 
-The authenticated overview links to server inventory, individual server details
-and planned routes. These read-only views never initiate a refresh. The browser
-remembers the selected theme on the same origin; clearing site data resets it.
-All existing OIDC and private management-network requirements still apply.
-No database migration or new environment variable is required.
+Use the pinned v2.0.0 image and deployment files from the v2.0.0 tag. Configure
+mounted secrets, OIDC and narrow panel network policy before activation. Open
+`/setup` on the private management origin, test connections, preview and confirm
+initial setup. Provision SSO before activation; every setup path locks afterward.
+Then use `/dashboard` for ordinary administration. Disabling OIDC leaves normal
+management unavailable. Preserve public Host, browser Origin/Fetch Metadata,
+verified Authorization and CSRF headers through the proxy; do not enable CORS
+or inject/minify scripts. Keep operational endpoints and backend APIs private.
 
-To evaluate the candidate, use the source build below in a separate test
-deployment. Keep the published v1.1.0 image pin for existing deployments.
-Use the patched Go 1.26.12 builder. No frontend build or separate web
-container is needed.
-
-- Forward the verified bearer token to `/dashboard`, all `/dashboard/*`
-  paths and `/api/v1/*`. Preserve the authorization and CSRF headers,
-  `Cache-Control: no-store`, content security policy and referrer policy.
-  Do not rewrite, minify or inject page content at a proxy. Avoid logging
-  per-server paths, response bodies and headers containing credentials.
-- Keep a stable scheme, host and port for browser preferences. Select System
-  to follow OS changes. Blocked storage falls back to page-local selection.
-  Clipboard access requires browser permission and a secure context such
-  as HTTPS or localhost. Plain text remains selectable.
-- The inventory timestamp records successful discovery in the published
-  runtime. A failed reconciliation can leave an older snapshot visible.
-  Reload after a successful refresh. If planning fails, inspect current
-  hostname policies and collisions. Routes remain desired configuration.
-- Roll back by restoring the previous pinned image and configuration after
-  stopping the candidate. Follow the offline backup guidance below before
-  changing images. No v1.2.0 data conversion is needed. The older UI lacks
-  inventory pages, treats System as the OS default and retains explicit
-  light/dark choices. A rollback can reintroduce earlier dependency issues.
+The interface provides Overview, Servers, Details, Routes, Discovery, Diagnostics,
+Activity, Settings and About. Appearance persists at the same scheme/host/port;
+blocked site storage supports current-page selection. Views read cached data.
+Desired routes, backend observations and Minecraft availability remain separate.
+See [configuration](CONFIGURATION.md), [administration](MANAGEMENT.md),
+[troubleshooting](TROUBLESHOOTING.md) and [v2 release notes](releases/v2.0.0.md).
 
 ## Architecture
 
@@ -88,7 +74,7 @@ A wildcard DNS record is recommended:
 Clone the repository and enter its directory:
 
 ```bash
-git clone https://github.com/zurco34/pelican-mc-router.git
+git clone --branch v2.0.0 https://github.com/zurco34/pelican-mc-router.git
 cd pelican-mc-router
 ```
 
@@ -138,7 +124,7 @@ PELICAN_MC_ROUTER_DASHBOARD_AUTH_REQUIRED_ROLE=viewer
 PELICAN_MC_ROUTER_DASHBOARD_AUTH_OPERATOR_ROLE=operator
 
 MC_ROUTER_IMAGE=docker.io/itzg/mc-router:1.44.0
-PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:1.1.0
+PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.0.0
 ```
 
 The `.env` file is ignored by Git and must not be committed.
@@ -448,9 +434,9 @@ or credentials. Create backups on storage protected by the operator and verify
 them before a restore:
 
 ```bash
-# Build the reviewed candidate locally; no candidate image is published yet.
-docker build --file docker/Dockerfile --tag pelican-mc-router:v1.7.0-review .
-recovery_image=pelican-mc-router:v1.7.0-review
+# Use the current verified recovery utility, including before a v1.1.0 upgrade.
+recovery_image=ghcr.io/zurco34/pelican-mc-router:2.0.0
+docker pull "$recovery_image"
 container_id="$(docker compose ps -q pelican-mc-router)"
 volume_name="$(docker inspect "$container_id" --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}')"
 test -n "$volume_name"
@@ -587,17 +573,19 @@ Do not use `--volumes` during routine restarts or upgrades.
 
 ## Upgrade
 
-Pull the latest deployment files:
+Fetch the versioned deployment files in a clean checkout (retain any local
+configuration changes rather than overwriting them):
 
 ```bash
-git pull --ff-only
+git fetch --tags origin
+git switch --detach v2.0.0
 ```
 
 Update the pinned Pelican MC Router image in `.env` to the desired release. For
 example:
 
 ```dotenv
-PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:1.1.0
+PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.0.0
 ```
 
 Change the tag to the exact release being installed.
@@ -654,7 +642,7 @@ Retain the named volume and do not use `--volumes`. Do not assume an older image
 can open a newer schema; restore an offline backup instead when required.
 
 
-## v1.3.0 server management candidate
+## Manual management and migration 0008–0009
 
 Configure the new manual CIDR and DNS suffix settings in the environment
 example before registering arbitrary destinations. Both settings require a
@@ -664,7 +652,7 @@ change their destinations. See [manual management and upgrade recovery](MANUAL-S
 for legacy ownership adoption, permission requirements and rollback.
 
 
-## v1.4.0 discovery candidate
+## Discovery and migration 0010
 
 Keep the SQLite volume to retain discovery rules and outage recovery snapshots.
 Configure custom eggs and node fallbacks through the authenticated Discovery
@@ -677,7 +665,7 @@ Docker liveness continues to use `/health`. Back up before migration 0010.
 Rollback requires the pre-upgrade database and previous image together.
 See [discovery operations](DISCOVERY.md) for the restoration scope and limits.
 
-## v1.5.0 monitoring candidate
+## Monitoring
 
 Configure the `PELICAN_MC_ROUTER_MONITORING_*` settings in `.env.example` before
 recreating a test deployment. Empty monitoring CIDRs leave network probes
@@ -690,13 +678,13 @@ settings remain in effect. Configuration changes require restart. Monitoring
 never removes offline routes or changes readiness. Review [Diagnostics](DIAGNOSTICS.md)
 for bounds, interpretation, privacy and rollback.
 
-## v1.6.0 management candidate
+## Web administration and migration 0011
 
 Take an offline backup before migration 0011. Configure the new panel CIDR/DNS policy in `.env.example` for browser setup and endpoint tests. Keep OIDC and mounted secrets deployment-managed. Visit `/setup` before activation, then use Settings through the verified OIDC proxy. Saved operational options override environment defaults without restart; network authority and backend selection still require restart. Rollback requires the prior database and image together. See [web administration](MANAGEMENT.md).
 
-## v1.7.0 hardening compatibility
+## Hardening compatibility
 
-Use the candidate's `sqlite-recovery` binary for offline backup/restore: it
+Use the v2.0.0 `sqlite-recovery` binary for offline backup/restore: it
 creates verified SQLite snapshots including committed WAL frames. Missing,
 empty, corrupt or symlink source files and existing targets are refused. A
 successful integrity check never creates a missing database. Snapshot files

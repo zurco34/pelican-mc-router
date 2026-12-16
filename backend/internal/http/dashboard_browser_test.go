@@ -61,7 +61,7 @@ func TestDashboardBrowser(t *testing.T) {
 			tracker.CompleteSuccess(router.ReconciliationResult{Desired: 6})
 		}
 		server := NewServer(m, setup, tracker, http.NotFoundHandler()).
-			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.2.0-dev", Revision: "local"})).
+			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "local"})).
 			WithManagementAuthorization(auth).WithDashboardAuthorization(auth).
 			WithDashboardActions(&fakeDashboardRefresher{}).
 			WithOperationalHistory(&fakeOperationalHistoryStore{events: events})
@@ -135,7 +135,7 @@ func TestManagedServersBrowser(t *testing.T) {
 		}
 		return httptest.NewServer(NewServer(manager, setup, tracker, http.NotFoundHandler()).
 			WithManagementAuthorization(auth).WithDashboardAuthorization(auth).
-			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "v1.4.0-dev"})).
+			WithDashboard(dashboard.NewService(setup, tracker, buildinfo.Info{Version: "2.0.0-fixture"})).
 			WithManagedServers(servers, refresh).WithDiscovery(refresh).WithDashboardActions(refresh).Router())
 	}
 	operator, viewer := serve(true), serve(false)
