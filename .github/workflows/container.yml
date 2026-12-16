@@ -128,3 +128,25 @@ jobs:
               exit 1
               ;;
           esac
+
+  hardening:
+    name: Real backends and upgrade recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Verify both real routing engines
+        working-directory: backend
+        env:
+          PMR_TEST_ENGINE: docker
+        run: go test -race -tags=integration -count=1 -run '^TestRealBackendHardening$' -v ./internal/runtime
+      - name: Verify v1.1.0 upgrade and offline recovery with real binaries
+        env:
+          PMR_TEST_ENGINE: docker
+        run: ./scripts/upgrade-recovery-test.sh

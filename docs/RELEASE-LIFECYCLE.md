@@ -19,3 +19,10 @@ credentials, databases, or routing backends for release verification.
    consume future schema semantics.
 
 Use Podman Compose in this environment, or Docker Compose where supported.
+
+The automated v1.7.0 [hardening matrix](HARDENING.md) now runs the actual v1.1.0
+binary, candidate and restored old binary in disposable containers, plus both
+real routing engines. Run `PMR_TEST_ENGINE=podman ./scripts/upgrade-recovery-test.sh`
+(or `docker`) before upgrades. Candidate recovery uses SQLite snapshots,
+including WAL, and refuses missing sources; old raw-copy recovery utilities
+should not be used for candidate backups. The service must still be offline.

@@ -459,6 +459,7 @@ func (s *Server) WithBootstrapAuthorization(authorizer BootstrapAuthorizer) *Ser
 
 func (s *Server) bootstrapOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		completed, err := s.setup.IsSetupComplete(r.Context())
 		if err != nil {
 			s.recordAction(r.Context(), actionhistory.ActionBootstrap, actionhistory.OutcomeFailure)
@@ -477,6 +478,9 @@ func (s *Server) bootstrapOnly(next http.HandlerFunc) http.HandlerFunc {
 		if err := s.bootstrapAuth.Authorize(r); err != nil {
 			s.recordAction(r.Context(), actionhistory.ActionBootstrap, actionhistory.OutcomeDenied)
 			writeJSONError(w, http.StatusUnauthorized, "bootstrap authentication required")
+			return
+		}
+		if !allowBrowserMutation(w, r) {
 			return
 		}
 		s.recordAction(r.Context(), actionhistory.ActionBootstrap, actionhistory.OutcomeSuccess)
@@ -524,6 +528,9 @@ func (s *Server) managementAuthorize(next http.HandlerFunc, operator bool) http.
 		}
 		if err != nil {
 			dashboardAuthorizationError(w, err)
+			return
+		}
+		if operator && !allowBrowserMutation(w, r) {
 			return
 		}
 		next(w, r)

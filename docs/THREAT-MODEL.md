@@ -117,3 +117,18 @@ remain deployment assumptions. See [monitoring operations](DIAGNOSTICS.md).
 The public setup HTML is an empty, uninitialized-only form with no topology or authority. Mounted-token authorization and CSRF protect bootstrap operations; every bootstrap path locks on activation. Normal reads require viewer access and mutations require operator plus CSRF. Export excludes both credential values and mounted-secret names. Imported fields cannot expand deployment network authority.
 
 New browser panel operations require pinned CIDR/DNS authorization and refuse redirects and environment proxies. Preview hashes bind the full configuration and fresh route plan. Apply serializes with existing mutations and commits configuration atomically after backend success, with bounded compensation. History stores bounded states/revisions only. See [ADR-0013](adr/ADR-0013-transactional-web-management.md).
+
+## v1.7.0 review
+
+The full review and remediation matrix is maintained in [HARDENING](HARDENING.md).
+Shared browser CSRF guards cover legacy mutators and bootstrap as well as new
+APIs. Reverse proxies must preserve browser Origin/Fetch Metadata and public
+Host. All Pelican clients refuse credential redirects, even without a configured
+panel destination policy. Per-page response limits bound upstream memory.
+Recursive Infrared ownership checks include both wildcard operators and every
+foreign file the tested engine loads. Offline snapshots include committed WAL
+frames and reject absent/corrupt sources; backups remain private management
+state. Cached status pointers are detached across readers. The real OIDC
+issuer/JWKS and both real routing engines are exercised in automated tests.
+Trusted local filesystem administration and the one-writer boundary remain
+explicit assumptions, including responsiveness of mounted filesystems.

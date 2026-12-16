@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"regexp"
 	"sort"
 
 	"go.yaml.in/yaml/v3"
@@ -343,40 +345,40 @@ func normalizeDomain(value string) string {
 }
 
 func inspectProxyDirectory(ctx context.Context, directory string, desired map[string]struct{}, domains map[string]struct{}) error {
-	entries, err := os.ReadDir(directory)
-	if err != nil {
-		return fmt.Errorf("infrared: inspect proxy directory: %w", err)
-	}
-	for _, entry := range entries {
+	count := 0
+	// Infrared loads every file recursively, regardless of extension. Mirror
+	// that boundary so nested or extensionless foreign routes cannot collide.
+	return filepath.WalkDir(directory, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return errors.New("infrared: inspect proxy directory failed")
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		name := entry.Name()
-		if managedProxyFile(name) && entry.Type().IsRegular() {
-			continue
-		}
-		if _, exists := desired[name]; exists {
-			return router.ErrUnownedRoute
-		}
-		switch strings.ToLower(filepath.Ext(name)) {
-		case ".yml", ".yaml", ".json":
-		default:
-			continue
+		count++
+		if count > 4096 {
+			return errors.New("infrared: proxy directory exceeds inspection budget")
 		}
 		if entry.IsDir() {
-			continue
+			return nil
 		}
 		if !entry.Type().IsRegular() {
 			return router.ErrUnownedRoute
 		}
+		name := entry.Name()
+		if filepath.Dir(path) == filepath.Clean(directory) {
+			if managedProxyFile(name) {
+				return nil
+			}
+			if _, exists := desired[name]; exists {
+				return router.ErrUnownedRoute
+			}
+		}
 		if len(domains) == 0 {
-			continue
+			return nil
 		}
-		if err := inspectForeignProxy(filepath.Join(directory, name), domains); err != nil {
-			return err
-		}
-	}
-	return nil
+		return inspectForeignProxy(path, domains)
+	})
 }
 
 func inspectForeignProxy(path string, domains map[string]struct{}) error {
@@ -405,29 +407,17 @@ func inspectForeignProxy(path string, domains map[string]struct{}) error {
 	return nil
 }
 
-// Infrared '*' matches any sequence, including across label boundaries.
+// Infrared matches both '*' and '?' across label boundaries. Use a bounded,
+// linear-time regular expression rather than filesystem glob semantics.
 func wildcardMatches(pattern, value string) bool {
-	if !strings.Contains(pattern, "*") {
+	if !strings.ContainsAny(pattern, "*?") {
 		return false
 	}
-	parts := strings.Split(pattern, "*")
-	if !strings.HasPrefix(value, parts[0]) {
-		return false
-	}
-	value = strings.TrimPrefix(value, parts[0])
-	end := parts[len(parts)-1]
-	if !strings.HasSuffix(value, end) {
-		return false
-	}
-	value = strings.TrimSuffix(value, end)
-	for _, part := range parts[1 : len(parts)-1] {
-		_, after, ok := strings.Cut(value, part)
-		if !ok {
-			return false
-		}
-		value = after
-	}
-	return true
+	expression := regexp.QuoteMeta(pattern)
+	expression = strings.ReplaceAll(expression, `\*`, ".*")
+	expression = strings.ReplaceAll(expression, `\?`, ".")
+	matched, err := regexp.MatchString("^"+expression+"$", value)
+	return err == nil && matched
 }
 
 func (c *Controller) ValidateTransition(ctx context.Context, _ []router.Route, after []router.Route) error {

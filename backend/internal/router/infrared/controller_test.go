@@ -265,7 +265,7 @@ func TestControllerReconcileRemovesStaleProxyConfigurations(t *testing.T) {
 	unmanagedPath := filepath.Join(directory, "README.txt")
 	if err := os.WriteFile(
 		unmanagedPath,
-		[]byte("keep this file\n"),
+		[]byte("# keep this file\n"),
 		0o644,
 	); err != nil {
 		t.Fatalf("write unmanaged file: %v", err)
@@ -696,5 +696,75 @@ func TestManagedAliasesAndForeignWildcardPreflight(t *testing.T) {
 	after, err := os.ReadFile(path)
 	if err != nil || string(before) != string(after) {
 		t.Fatal("configuration changed after rejected alias")
+	}
+}
+
+func TestForeignQuestionWildcardRejectsWholeCandidate(t *testing.T) {
+	dir := t.TempDir()
+	foreign := []byte("domains: ['play?.example.test']\naddresses: ['192.0.2.99:25565']\n")
+	path := filepath.Join(dir, "foreign.yml")
+	if err := os.WriteFile(path, foreign, 0644); err != nil {
+		t.Fatal(err)
+	}
+	controller, err := NewController(Config{Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := []router.Route{
+		{ServerID: "first", Hostname: "safe.example.test", Backend: router.Backend{Host: "192.0.2.2", Port: 25565}},
+		{ServerID: "collision", Hostname: "play1.example.test", Backend: router.Backend{Host: "192.0.2.3", Port: 25565}},
+	}
+	if err := controller.ValidateTransition(t.Context(), nil, routes); !errors.Is(err, router.ErrUnownedRoute) {
+		t.Fatal("preview accepted foreign wildcard")
+	}
+	if err := controller.Reconcile(t.Context(), routes); !errors.Is(err, router.ErrUnownedRoute) {
+		t.Fatal("reconcile accepted foreign wildcard")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatal("rejected plan changed directory")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(foreign) {
+		t.Fatal("foreign config changed")
+	}
+}
+
+func TestInfraredWildcardSemantics(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, value string
+		match          bool
+	}{
+		{"*.example.test", "a.b.example.test", true}, {"play?.example.test", "play1.example.test", true},
+		{"play?.example.test", "play12.example.test", false}, {"?*.example.test", "a.example.test", true},
+		{"a*b*c", "axbyc", true}, {"a*b*c", "axc", false}, {"a[1]*", "a[1]test", true},
+		{"a?c", "a.c", true}, {"a**b", "ab", true},
+	} {
+		if got := wildcardMatches(tc.pattern, tc.value); got != tc.match {
+			t.Errorf("%q/%q=%v", tc.pattern, tc.value, got)
+		}
+	}
+}
+
+func TestForeignNestedAndExtensionlessConfigurations(t *testing.T) {
+	for _, name := range []string{"foreign", "nested/foreign.conf", "nested/pelican-mc-router-other.yml"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("domains: ['play.example.test']\naddresses: ['192.0.2.99:25565']\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			controller, err := NewController(Config{Directory: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			route := router.Route{ServerID: "managed", Hostname: "play.example.test", Backend: router.Backend{Host: "192.0.2.1", Port: 25565}}
+			if err := controller.Reconcile(t.Context(), []router.Route{route}); !errors.Is(err, router.ErrUnownedRoute) {
+				t.Fatal("foreign recursive ownership collision accepted", err)
+			}
+		})
 	}
 }

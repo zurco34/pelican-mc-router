@@ -448,13 +448,16 @@ or credentials. Create backups on storage protected by the operator and verify
 them before a restore:
 
 ```bash
+# Build the reviewed candidate locally; no candidate image is published yet.
+docker build --file docker/Dockerfile --tag pelican-mc-router:v1.7.0-review .
+recovery_image=pelican-mc-router:v1.7.0-review
 container_id="$(docker compose ps -q pelican-mc-router)"
 volume_name="$(docker inspect "$container_id" --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}')"
 test -n "$volume_name"
 docker compose stop pelican-mc-router
 docker run --rm --entrypoint sqlite-recovery \
   -v "$volume_name:/data:ro" \
-  ghcr.io/zurco34/pelican-mc-router:1.1.0 \
+  "$recovery_image" \
   -operation integrity -source /data/pelican-mc-router.db
 
 # Mount a separate writable, operator-protected backup directory for backup or
@@ -466,6 +469,12 @@ Restore targets must be distinct and must not already exist. Replace the
 service database only while the service is stopped, retain the original until
 startup and integrity verification succeed, and roll back by restoring that
 original backup. `compact` runs SQLite `VACUUM` and likewise requires downtime.
+
+Retain the pre-upgrade main file and any WAL/SHM sidecars as a single protected
+set. For restore, prefer a fresh data directory or volume containing only the
+verified standalone snapshot. Never attach old WAL/SHM files to a restored main
+file. Point the stopped service at that directory, preserve UID/permissions,
+then verify readiness and reconciliation before retiring the old set.
 
 ### Required management OIDC authorization
 
@@ -684,3 +693,26 @@ for bounds, interpretation, privacy and rollback.
 ## v1.6.0 management candidate
 
 Take an offline backup before migration 0011. Configure the new panel CIDR/DNS policy in `.env.example` for browser setup and endpoint tests. Keep OIDC and mounted secrets deployment-managed. Visit `/setup` before activation, then use Settings through the verified OIDC proxy. Saved operational options override environment defaults without restart; network authority and backend selection still require restart. Rollback requires the prior database and image together. See [web administration](MANAGEMENT.md).
+
+## v1.7.0 hardening compatibility
+
+Use the candidate's `sqlite-recovery` binary for offline backup/restore: it
+creates verified SQLite snapshots including committed WAL frames. Missing,
+empty, corrupt or symlink source files and existing targets are refused. A
+successful integrity check never creates a missing database. Snapshot files
+are owner-only and synchronized; protect their containing directories and
+retain downtime as required above. New literal database path handling preserves
+`?` and `#` in filenames.
+
+Use the final canonical Pelican API URL: redirects, embedded credentials,
+queries/fragments and invalid ports are refused. Each JSON page is limited to
+8 MiB. Browser clients of legacy APIs must send the existing CSRF header;
+preserve Origin, Sec-Fetch-Site and public Host through SSO. Never add permissive
+CORS. Legacy non-browser bearer integrations remain compatible.
+
+Infrared must use the tested v2 alpha YAML schema. Its entire proxies directory
+is loaded recursively, including files without YAML extensions. Keep backups,
+notes, symlinks and special files outside that directory. Ownership preflight
+rejects collisions including `?` and `*`; one writer owns the reserved prefix.
+Production reload-marker supervision remains your deployment responsibility.
+See [hardening evidence](HARDENING.md) for versions, tests and limitations.
