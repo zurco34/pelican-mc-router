@@ -155,7 +155,9 @@ jobs:
         env:
           PMR_TEST_ENGINE: docker
         run: go test -race -tags=integration -count=1 -run '^TestRealBackendHardening$' -v ./internal/runtime
-      - name: Verify v1.1.0 upgrade and offline recovery with real binaries
+      - name: Verify v1.1.0 and v2.0.0 upgrades and offline recovery with real binaries
         env:
           PMR_TEST_ENGINE: docker
-        run: ./scripts/upgrade-recovery-test.sh
+        run: |
+          ./scripts/upgrade-recovery-test.sh v1.1.0
+          ./scripts/upgrade-recovery-test.sh v2.0.0

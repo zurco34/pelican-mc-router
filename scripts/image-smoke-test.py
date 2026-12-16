@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 
 
-def smoke(engine, image, version, revision, platform):
+def smoke(engine, image, version, revision, platform, measure=False):
     def run(*args, check=True):
         result = subprocess.run([engine, *args], capture_output=True, text=True, timeout=90)
         if check and result.returncode:
@@ -59,6 +59,7 @@ def smoke(engine, image, version, revision, platform):
         assert headers.get("Cache-Control") == "no-store"
         assert headers.get("Content-Security-Policy")
         assert request("/api/v1/inventory")[0] == 503, "management auth did not fail closed"
+        assert request("/status")[0] == 404, "public status was exposed without explicit publication"
         state = json.loads(run("inspect", container).stdout)[0]
         assert state["HostConfig"]["ReadonlyRootfs"]
         # Podman expands ALL into individual capability names. Verify actual
@@ -68,6 +69,9 @@ def smoke(engine, image, version, revision, platform):
         assert status["NoNewPrivs"].strip() == "1"
         assert run("exec", container, "id", "-u").stdout.strip() == "10001"
         print(f"{platform}: image identity, non-root boot, liveness, unconfigured readiness, setup security and private management passed")
+        if measure:
+            process = dict(line.split(":", 1) for line in run("exec", container, "cat", "/proc/1/status").stdout.splitlines() if ":" in line)
+            print(f"{platform}: image {info['Size']} bytes, fresh idle process RSS {process['VmRSS'].strip()}, peak RSS {process['VmHWM'].strip()}")
     finally:
         run("rm", "--force", container, check=False)
 
@@ -79,5 +83,6 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--platform", required=True, choices=("linux/amd64", "linux/arm64"))
+    parser.add_argument("--measure", action="store_true")
     args = parser.parse_args()
-    smoke(args.engine, args.image, args.version, args.revision, args.platform)
+    smoke(args.engine, args.image, args.version, args.revision, args.platform, args.measure)
