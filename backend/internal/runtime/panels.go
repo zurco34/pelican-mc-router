@@ -182,7 +182,9 @@ func (r *RefreshTask) ChangePanel(ctx context.Context, change panels.Change, tes
 			return panels.View{}, management.ErrPanelAuthentication
 		}
 		if change.APIKey != "" {
-			if len(change.APIKey) > 1024 || strings.IndexFunc(change.APIKey, unicode.IsSpace) >= 0 {
+			if len(change.APIKey) > 1024 || strings.IndexFunc(change.APIKey, func(r rune) bool {
+				return unicode.IsSpace(r) || unicode.IsControl(r)
+			}) >= 0 {
 				return panels.View{}, management.ErrInvalid
 			}
 			ciphertext, err := r.credentials.Seal(panelCredentialScope(panel), []byte(change.APIKey))

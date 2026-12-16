@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,10 @@ import (
 
 var ErrInvalid = errors.New("invalid public status settings")
 var ErrConflict = errors.New("public status configuration changed")
+
+// Server-supplied text can contain private hostnames, topology or arbitrary
+// messages. Only a Minecraft version token belongs in public output.
+var minecraftVersion = regexp.MustCompile(`(?:^|[ \t(])([1-9][0-9]{0,2}\.[0-9]{1,3}(?:\.[0-9]{1,3})?(?:-(?:pre|rc)[0-9]{1,2})?|[0-9]{2}w[0-9]{2}[a-z])(?:$|[ \t)])`)
 
 type Entry struct {
 	ID      string `json:"id"`
@@ -181,7 +186,9 @@ func project(cfg Configuration, observations []Observation, now time.Time) Page 
 					server.Players, server.MaxPlayers = value.Players, value.MaxPlayers
 				}
 				if cfg.ShowVersion && safeText(value.Version, 100) {
-					server.Version = value.Version
+					if version := minecraftVersion.FindStringSubmatch(value.Version); len(version) > 0 {
+						server.Version = version[1]
+					}
 				}
 				server.UptimeSeconds = value.UptimeSeconds
 			case "offline":
