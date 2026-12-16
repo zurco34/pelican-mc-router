@@ -203,9 +203,6 @@ func (s *Service) Run(ctx context.Context, id string) error {
 		s.mu.Lock()
 		s.report.State = "inventory_unavailable"
 		s.report.BackendState = "stale"
-		for i, r := range s.report.Results {
-			s.report.Results[i] = unknown(r.ID, r.Name, "inventory_unavailable")
-		}
 		s.mu.Unlock()
 		if s.observer != nil {
 			s.observer.ObserveMonitoring(s.Snapshot(ctx))
@@ -214,11 +211,8 @@ func (s *Service) Run(ctx context.Context, id string) error {
 	}
 	targets = append([]Target{}, targets...)
 	sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
-	validIDs := map[string]bool{}
+	inventory := targets
 	if id != "" {
-		for _, t := range targets {
-			validIDs[t.ID] = true
-		}
 		index := sort.Search(len(targets), func(i int) bool { return targets[i].ID >= id })
 		if index == len(targets) || targets[index].ID != id {
 			return ErrNotFound
@@ -308,6 +302,7 @@ dispatch:
 		if report.Results[i].ID == "" {
 			result := unknown(t.ID, t.Name, "cycle_timeout")
 			result.fingerprint = fingerprint(t)
+			result.Stale = t.Stale
 			result.RouteState = routeState(t, observed, report.BackendState != "unavailable")
 			report.Results[i] = result
 		}
@@ -332,47 +327,84 @@ dispatch:
 		}
 		cancel()
 	}
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || report.Omitted > 0 {
 		report.State = "partial"
 	}
 	s.mu.Lock()
-	if id != "" {
-		old := s.report
-		if old.configurationKey != configurationKey(cfg) {
-			old = s.emptyReportFor(cfg)
+	if id != "" || report.State == "partial" {
+		byID := make(map[string]Target, len(inventory))
+		for _, target := range inventory {
+			byID[target.ID] = target
 		}
-		kept := make([]Result, 0, len(old.Results))
-		for _, r := range old.Results {
-			if validIDs[r.ID] {
-				kept = append(kept, r)
-			}
-		}
-		old.Results = kept
-		updated := false
-		for i, r := range old.Results {
-			if r.ID == id {
-				old.Results[i] = report.Results[0]
-				updated = true
-			}
-		}
-		if !updated {
-			if len(old.Results) >= MaxTargets {
-				old.Results = old.Results[1:]
-			}
-			old.Results = append(old.Results, report.Results[0])
-		}
-		old.State = "partial"
-		old.BackendState = "partial"
-		old.ObservationSource = report.ObservationSource
-		s.report = old
-	} else {
-		s.report = report
+		report.Results = mergeObservations(s.report, report, byID, observed, cfg.Interval)
 	}
+	if id != "" {
+		cached := s.report
+		if cached.configurationKey != report.configurationKey {
+			cached = s.emptyReportFor(cfg)
+		}
+		cached.Results = report.Results
+		cached.State = "partial"
+		cached.BackendState = "partial"
+		cached.ObservationSource = report.ObservationSource
+		report = cached
+	}
+	s.report = report
 	s.mu.Unlock()
 	if s.observer != nil {
-		s.observer.ObserveMonitoring(s.Snapshot(ctx))
+		read, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		s.observer.ObserveMonitoring(s.Snapshot(read))
+		cancel()
 	}
 	return ctx.Err()
+}
+
+// A timeout placeholder never displaces a fresh observation for the same
+// target. Completed checks get first claim on the bounded cache.
+func mergeObservations(previous, current Report, inventory map[string]Target, observed router.ObservedRoutes, interval time.Duration) []Result {
+	results := make([]Result, 0, min(MaxTargets, len(inventory)))
+	seen := make(map[string]bool, cap(results))
+	expired := make(map[string]bool)
+	for _, result := range current.Results {
+		if result.Reason != "cycle_timeout" {
+			results = append(results, result)
+			seen[result.ID] = true
+		}
+	}
+	if previous.configurationKey == current.configurationKey {
+		latest := slices.Clone(previous.Results)
+		sort.SliceStable(latest, func(i, j int) bool { return latest[i].CheckedAt.After(latest[j].CheckedAt) })
+		for _, result := range latest {
+			target, present := inventory[result.ID]
+			if len(results) == MaxTargets {
+				break
+			}
+			if seen[result.ID] || !present || result.fingerprint != fingerprint(target) {
+				continue
+			}
+			if result.CheckedAt.IsZero() {
+				expired[result.ID] = result.Stale
+				continue
+			}
+			if current.LastCompletedAt.Sub(result.CheckedAt) > 2*interval {
+				expired[result.ID] = true
+				continue
+			}
+			result.RouteState = routeState(target, observed, current.BackendState != "unavailable")
+			results = append(results, result)
+			seen[result.ID] = true
+		}
+	}
+	for _, result := range current.Results {
+		if len(results) == MaxTargets {
+			break
+		}
+		if !seen[result.ID] {
+			result.Stale = result.Stale || inventory[result.ID].Stale || expired[result.ID]
+			results = append(results, result)
+		}
+	}
+	return results
 }
 func (s *Service) Serve(ctx context.Context) error {
 	for {

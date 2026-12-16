@@ -73,7 +73,10 @@ connection. No Docker socket, remote command execution or extra agent is used.
 Reachability never participates in route generation, reconciliation, liveness
 or readiness. An offline Minecraft server retains its route. Discovery freshness
 is shown independently and cached destinations may still be probed during a
-Pelican outage. Results are memory-only; startup begins with unknown results.
+Pelican outage. Current probe results are cached in memory and start unknown
+after a restart. An incomplete scan keeps still-fresh observations for unchanged
+targets within the cache limit. Retained results keep their original timestamps
+and do not generate new history or notifications.
 Changed destinations, domains, authorization names or discovery freshness
 invalidate old observations. Results older than twice the configured interval
 become unknown when read. Monitoring does not refresh discovery.

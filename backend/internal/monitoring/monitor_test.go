@@ -509,3 +509,109 @@ func TestScheduledScansRotatePastTimedOutFrontOfInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestCanceledScanKeepsOnlyCompatibleFreshObservations(t *testing.T) {
+	targets := []Target{target(), target(), target()}
+	targets[0].ID, targets[1].ID, targets[2].ID = "fresh", "expired", "changed"
+	service := fixture(t, &targets)
+	service.cfg.Concurrency = 1
+	service.dialer = responseDial(goodStatus)
+	if err := service.Run(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	before := service.Snapshot(t.Context())
+	for i := range service.report.Results {
+		if service.report.Results[i].ID == "expired" {
+			service.report.Results[i].CheckedAt = time.Now().Add(-3 * service.cfg.Interval)
+		}
+	}
+	targets[2].Port++
+	ctx, cancel := context.WithCancel(t.Context())
+	service.dialer = dialFunc(func(context.Context, string, string) (net.Conn, error) {
+		cancel()
+		return nil, context.Canceled
+	})
+	if err := service.Run(ctx, ""); !errors.Is(err, context.Canceled) {
+		t.Fatal("expected incomplete scan", err)
+	}
+	after := service.Snapshot(t.Context())
+	if after.State != "partial" {
+		t.Fatal("incomplete scan reported a complete refresh")
+	}
+	for i, result := range after.Results {
+		switch result.ID {
+		case "fresh":
+			if result.State != "online" || !result.CheckedAt.Equal(before.Results[i].CheckedAt) {
+				t.Fatal("incomplete scan replaced a valid observation", result)
+			}
+		case "expired":
+			if result.State != "unknown" || !result.Stale {
+				t.Fatal("expired sample was not marked stale", result)
+			}
+		case "changed":
+			if result.State != "unknown" || !result.CheckedAt.IsZero() {
+				t.Fatal("old destination sample was reused", result)
+			}
+		}
+	}
+}
+
+func TestInventoryReadFailureDoesNotDiscardObservations(t *testing.T) {
+	targets := []Target{target()}
+	service := fixture(t, &targets)
+	service.dialer = responseDial(goodStatus)
+	unavailable := false
+	service.source = SourceFunc(func(context.Context) ([]Target, error) {
+		if unavailable {
+			return nil, errors.New("fixture inventory failure")
+		}
+		return targets, nil
+	})
+	if err := service.Run(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	before := service.Snapshot(t.Context()).Results[0]
+	unavailable = true
+	if err := service.Run(t.Context(), ""); err == nil {
+		t.Fatal("missing inventory failure")
+	}
+	if report := service.Snapshot(t.Context()); report.State != "inventory_unavailable" || report.Results[0].State != "unknown" {
+		t.Fatal("unavailable inventory should mask observations")
+	}
+	unavailable = false
+	if result := service.Snapshot(t.Context()).Results[0]; result.State != "online" || !result.CheckedAt.Equal(before.CheckedAt) {
+		t.Fatal("transient inventory failure discarded a still-valid observation")
+	}
+}
+
+func TestPartialScanCachePrefersObservationsOverPlaceholdersAtCapacity(t *testing.T) {
+	now := time.Now().UTC()
+	targets := make(map[string]Target, MaxTargets+1)
+	cached := Report{configurationKey: "fixture-configuration"}
+	current := Report{configurationKey: cached.configurationKey, LastCompletedAt: now}
+	for i := 0; i <= MaxTargets; i++ {
+		value := target()
+		value.ID = fmt.Sprintf("%05d", i)
+		targets[value.ID] = value
+		candidate := unknown(value.ID, value.Name, "cycle_timeout")
+		candidate.fingerprint = fingerprint(value)
+		if i < MaxTargets {
+			prior := candidate
+			prior.CheckedAt = now.Add(-time.Duration(i+1) * time.Millisecond)
+			prior.Reason, prior.State = "java_status", "online"
+			cached.Results = append(cached.Results, prior)
+		} else {
+			candidate.State, candidate.Reason, candidate.CheckedAt = "online", "java_status", now
+		}
+		current.Results = append(current.Results, candidate)
+	}
+	result := mergeObservations(cached, current, targets, router.ObservedRoutes{}, time.Minute)
+	if len(result) != MaxTargets || result[0].ID != fmt.Sprintf("%05d", MaxTargets) {
+		t.Fatalf("new observation lost or cache cap exceeded, entries %d", len(result))
+	}
+	for _, sample := range result {
+		if sample.State != "online" || sample.CheckedAt.IsZero() {
+			t.Fatal("placeholder displaced a valid observation")
+		}
+	}
+}
