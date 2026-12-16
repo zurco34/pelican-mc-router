@@ -235,6 +235,21 @@ GOMAXPROCS=4 GOTOOLCHAIN=go1.26.12 go test -p=1 -run='^$' \
 For a container measurement, run `scripts/image-smoke-test.py --measure` with
 the local image, its source revision and platform. The process RSS sample is
 taken after startup in an empty, disposable deployment.
+
+### Pre-release quality pass
+
+The runtime tests simulate primary DNS and mounted-credential failures and
+cover compatible snapshots, destination authorization and hostname ownership.
+Monitoring tests cover canceled scans, temporary inventory read failures,
+expiration, changed targets and the cache limit. The management browser suite
+checks blocked fields at an ordinary HTTP hostname, local loopback, and an
+HTTPS endpoint that forwards requests to the application without TLS.
+
+`python3 -m unittest discover -s scripts/testing -p 'test_*.py'` includes the
+installer tests. They verify private permissions, separate generated
+credentials, non-secret Compose settings, unsafe input rejection and no
+overwrite. Validate a generated stack with
+`docker compose -f docker-compose.yml -f docker-compose.credentials.yml config --quiet`.
 Go/browser tests still use synthetic credentials and separate private loopback
 fixtures; no production deployment or live panel credentials are required.
 See [release procedure](RELEASING.md) and [v2 checklist](milestones/v2.0.0-release.md).

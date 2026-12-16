@@ -116,3 +116,15 @@ for remaining assumptions and the [security policy](../SECURITY.md) for reportin
 
 Recommended release version is **v2.1.0**. See [candidate notes](releases/next-generation-candidate.md)
 and the [testing and performance record](TESTING.md#next-generation-acceptance).
+
+### Final pre-release quality pass
+
+- [x] Cover primary panel connection initialization failures with compatible
+  cached recovery for independent manual routes.
+- [x] Enforce secure browser credential entry and test HTTPS proxy, loopback
+  and ordinary HTTP origins.
+- [x] Preserve fresh monitoring samples across partial scans and inventory
+  read failures, with freshness, target identity and cache limits intact.
+- [x] Add an optional fresh-install helper and document the external OIDC steps.
+- [ ] Verify the updated final head in [draft PR #132](https://github.com/zurco34/pelican-mc-router/pull/132/checks).
+- [ ] Owner review and explicit publication approval.

@@ -30,6 +30,13 @@ stable `/api/v1` contract. Upgrades use forward-only SQLite migrations.
 
 ## Install or evaluate locally
 
+The final quality pass covers primary panel connection initialization outages,
+secure contexts across credential-entry workflows, and retention of compatible
+fresh observations during partial monitoring scans. The optional interactive
+[installation helper](../DEPLOYMENT.md#prepare-a-fresh-installation-interactively)
+prepares a new private Compose deployment. Configure the identity provider
+and HTTPS authentication proxy separately.
+
 Use a disposable copy of the candidate branch and separate local data and secret
 paths. Build the test image and point Compose at it.
 

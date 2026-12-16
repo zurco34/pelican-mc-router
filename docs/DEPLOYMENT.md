@@ -738,3 +738,44 @@ Before upgrading, back up offline and retain mounted secrets and the matching
 keyring separately. See [provisioning and key rotation](MANAGEMENT.md#keyring-provisioning-and-rotation)
 and [network configuration](CONFIGURATION.md). Validate the exact Compose model
 before booting either the base or optional-keyring deployment.
+
+### Prepare a fresh installation interactively
+
+From a checkout, run the optional helper with Python 3. It prepares a new
+directory and prints the Compose and ownership commands for the selected
+engine. Use a local image built from this candidate or an explicit release tag
+or digest that includes browser credential provisioning.
+
+```bash
+python3 scripts/install.py ~/pelican-router-install
+python3 scripts/install.py --engine podman ~/pelican-router-podman
+```
+
+Choose one invocation for your engine. The helper creates an isolated Compose
+project with a loopback management listener and OIDC enabled. It generates a
+private bootstrap token and a separate 32-byte encryption keyring. It copies
+the Compose files and saves non-secret configuration in `.env`. It leaves
+existing installations intact and displays only commands and paths. The
+standard Compose stack publishes the Minecraft port separately.
+
+Configure these steps outside the helper:
+
+1. Register the application with your identity provider. Use the issuer's
+   HTTPS URL and the audience it includes in the token your proxy forwards.
+   Configure the claim named in the helper and grant separate viewer and
+   operator roles to the appropriate users.
+2. Configure the HTTPS authentication proxy to validate the session, forward
+   the bearer token and preserve the original Host, Origin and Fetch Metadata.
+   Keep the router's management listener private. Configure the panel
+   allowlists with its actual network and DNS suffixes.
+3. Run the printed ownership command for UID/GID 10001. Read the bootstrap
+   token privately using the mapped owner or an authorized local administrator.
+   Run Compose validation and start the stack, then use `/setup` over HTTPS or
+   from a local loopback browser. Enter a Pelican-issued Application API key
+   and use the routing preview before applying.
+
+The helper prepares the standard mc-router deployment. Infrared and advanced
+network layouts use the existing deployment instructions. Browser credential
+fields require a secure context, including when a reverse proxy terminates TLS.
+Command-line API clients are responsible for protecting their transport.
+[Secure contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts)
