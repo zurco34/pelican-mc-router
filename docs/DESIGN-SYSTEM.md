@@ -2,7 +2,7 @@
 
 The application serves one HTML document per page. The header contains a
 navigation toggle, application readiness and a native appearance selector.
-The sidebar groups the three management views and shows build identity.
+The sidebar groups the management views and shows build identity.
 Use the same shell for empty, missing and degraded states.
 
 ## Visual language
