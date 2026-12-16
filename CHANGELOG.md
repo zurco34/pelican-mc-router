@@ -1,5 +1,11 @@
 # Changelog
 
+## Next-generation candidate
+
+- Commit managed server changes and recovery snapshots atomically. Record pending route writes and persist a recovery warning after interrupted or unsuccessful compensation.
+- Allow validated independent manual changes during Pelican outages when compatible cached inventory is available. Keep unrelated routes and prevent duplicate browser retries through stable registration identities.
+- Rotate monitoring across large inventories and time-limited scans.
+
 ## v2.0.0
 
 - Complete the automatic/manual Minecraft routing management platform with the functionality in the approved v1.2.0–v1.7.0 milestones below.

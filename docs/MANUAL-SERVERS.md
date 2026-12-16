@@ -12,11 +12,13 @@ Preview routes, inspect the complete desired plan and choose Apply changes.
 The service generates a stable identity and stores the configuration in SQLite.
 A manual server can be disabled and later enabled, or deleted with confirmation.
 
-An independent registration needs no matching Pelican server. Setup must be
-complete and the configured panel reachable to validate the full discovery
-snapshot during a change. Existing inventory and routes now survive upstream outages through the
-[discovery snapshot](DISCOVERY.md). Validating a new manual change still requires
-a usable current discovery result.
+An independent registration needs no matching Pelican server. Setup must be complete. During a Pelican outage, an independent registration or
+edit can use a compatible saved inventory with a prior complete scan. The plan
+preserves every unrelated route. Operators still need explicit destination
+authorization and a backend ownership check. Linking, Pelican overrides and
+other discovery-dependent changes require usable current discovery. A degraded
+preview and apply explicitly identify use of cached data.
+
 
 ## Correct discovery
 
@@ -98,8 +100,18 @@ be used as managed output files.
 
 ## Failure, backup and rollback
 
-Apply validates the candidate, synchronizes the proxy, persists the policy
-and publishes the inventory. A failed write attempts bounded restoration
+Apply validates the candidate, records a pending route operation, synchronizes
+the proxy, then commits the SQLite policy and recovery snapshot together before
+publishing the inventory. A failed transaction retains the previous policy
+and attempts to restore its routes. A failed compensation or process
+interruption leaves a persistent recovery warning. The dashboard's existing
+operator reconciliation action retries from durable configuration and keeps
+backend ownership checks in force. New writes wait for recovery.
+An applied result carrying `applied_with_recovery_warning` is already saved.
+Open the saved record before attempting another change. Clients can supply a
+UUID in the optional `Idempotency-Key` header for registration. Reusing that key
+after a committed registration conflicts with its existing identity.
+ A failed write attempts bounded restoration
 of the last published routes. A failure can require operator repair if the
 proxy remains unavailable. The durable configuration remains the startup
 reconciliation source. Generic outcomes appear in the existing action and

@@ -704,3 +704,13 @@ notes, symlinks and special files outside that directory. Ownership preflight
 rejects collisions including `?` and `*`; one writer owns the reserved prefix.
 Production reload-marker supervision remains your deployment responsibility.
 See [hardening evidence](HARDENING.md) for versions, tests and limitations.
+
+
+## Next-generation route recovery
+
+Migration 0012 records route changes before backend writes. An interrupted
+operation or unsuccessful restoration leaves a prominent dashboard warning
+and degraded readiness. Restore backend connectivity, review ownership
+conflicts and reconcile as an operator. The application uses the last committed
+configuration and a compatible saved inventory during startup recovery. Keep a
+verified pre-upgrade backup and use the matching older image for rollback.

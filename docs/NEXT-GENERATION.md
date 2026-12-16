@@ -1,0 +1,80 @@
+# Next-generation release candidate
+
+Development starts from v2.0.0 and its documentation closeout (`79e647e`). Work
+proceeds sequentially on `candidate/next-generation`. The project owner has
+approved development, commits, push and a draft PR. Merge and publication
+require explicit final review. The existing release authorization is untouched.
+
+## Baseline
+
+- [x] Read AGENTS.md and inspect the clean working tree and existing architecture.
+- [x] Fetch GitHub main and verify the local baseline matches it.
+- [x] Pass `go mod verify`, `go test ./...`, `go test -race -count=1 ./...`,
+  `go vet ./...` and `go build -trimpath` with Go 1.26.12.
+
+## Milestones
+
+### 1. Reliability
+
+- [x] Commit manual policies and recovery snapshot together wherever the SQLite
+  store supports it. Return an explicit warning for degraded applied outcomes.
+- [x] Persist interrupted backend operations, surface unsuccessful compensation,
+  and repair from durable desired state through authorized reconciliation.
+- [x] Allow independent manual writes from a compatible last-known-good snapshot
+  during panel outages, preserving every unrelated route and existing security policy.
+- [x] Rotate monitoring from the last attempted server. Exercise timeouts,
+  cancellation and inventories above the per-scan limit.
+- [x] Review obsolete files and development commands. Document tests and limitations.
+
+### 2. Browser configuration
+
+- [ ] Operator connection test/save/rotation with actionable permission results.
+- [ ] Encrypted credentials with a separate mounted key, mounted-secret fallback,
+  protected mutations, redaction, and backup/rotation documentation.
+- [ ] Guided setup and preview with deployment boundaries explained. Fresh/upgrade
+  examples, validation and minimal/advanced Compose documentation.
+
+### 3. Historical monitoring
+
+- [ ] Freshness, successful/failed checks, uptime and bounded observations.
+- [ ] Time ranges and responsive player, availability, latency, outage, route and discovery graphs.
+- [ ] Retention, cleanup, resource measurements and no player identity collection.
+
+### 4. Notifications
+
+- [ ] Discord and HTTP delivery, secured credentials, allowlisted connections,
+  event preferences, test action, deduplication, delay/cooldown, retries and history.
+- [ ] Assess optional email and exercise outage fan-out and failure handling.
+
+### 5. DNS automation
+
+- [ ] Disabled-by-default Cloudflare provider, test, zone selection and preview.
+- [ ] Scoped credentials, record ownership, safe cleanup, drift and fixture integration.
+
+### 6. Public status
+
+- [ ] Disabled-by-default public page with explicit publication and per-field controls.
+- [ ] Test allowlisted public data, private-boundary separation and responsive themes.
+
+### 7. Multiple panels
+
+- [ ] Migrate the primary panel without changing existing identities or ownership.
+- [ ] Add independent credentials, per-panel rules/status, isolation and global collision checks.
+- [ ] Combined inventory with filters and stable scoped identity. Verify API compatibility.
+
+### 8. Interface refinement
+
+- [ ] Consistent navigation, mobile layouts, accessible workflows and accurate status.
+- [ ] Browser validation and desktop/mobile screenshots of the complete candidate.
+
+### 9. Production hardening
+
+- [ ] Review trust boundaries, persistence, resources, provider integrations and containers.
+- [ ] Security/contribution policies, dependency automation, pinned Actions, reproducible candidate checks.
+
+### 10. Release candidate
+
+- [ ] Full required local and CI matrix, real backends, amd64/arm64, fresh install and
+  both upgrade sources, recovery, performance and documented limits.
+- [ ] Complete documentation, screenshots, version recommendation and draft PR.
+- [ ] Stop for owner review before merge, tag, images or release publication.
