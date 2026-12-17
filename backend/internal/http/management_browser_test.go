@@ -120,12 +120,12 @@ func TestManagementBrowser(t *testing.T) {
 	})
 
 	fakeDNS := &browserDNSProvider{}
-	dns := dnsmanagement.New(db, vault, func(_ context.Context, key string) (dnsmanagement.Provider, error) {
-		if key != "synthetic-cloudflare-token" {
+	dns := dnsmanagement.New(db, vault, map[string]dnsmanagement.ProviderFactory{dnsmanagement.Cloudflare: func(_ context.Context, credential dnsmanagement.Credential) (dnsmanagement.Provider, error) {
+		if credential.Token != "synthetic-cloudflare-token" {
 			return nil, dnsmanagement.ErrUnavailable
 		}
 		return fakeDNS, nil
-	})
+	}})
 
 	publisher := publicstatus.New(db, func(_ context.Context, entries []publicstatus.Entry) ([]publicstatus.Observation, error) {
 		routes, err := manager.Routing().Routes(t.Context())
@@ -203,21 +203,21 @@ type browserDNSProvider struct {
 func (d *browserDNSProvider) Zones(context.Context) ([]dnsmanagement.Zone, error) {
 	return []dnsmanagement.Zone{{ID: strings.Repeat("a", 32), Name: "example.test"}}, nil
 }
-func (d *browserDNSProvider) Records(context.Context, string) ([]dnsmanagement.Record, error) {
+func (d *browserDNSProvider) Records(context.Context, dnsmanagement.Zone) ([]dnsmanagement.Record, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]dnsmanagement.Record{}, d.records...), nil
 }
-func (d *browserDNSProvider) Create(_ context.Context, _ string, r dnsmanagement.Record) (dnsmanagement.Record, error) {
+func (d *browserDNSProvider) Create(_ context.Context, _ dnsmanagement.Zone, r dnsmanagement.Record) (dnsmanagement.Record, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	r.ID = strings.Repeat("b", 32)
 	d.records = append(d.records, r)
 	return r, nil
 }
-func (*browserDNSProvider) Update(context.Context, string, string, dnsmanagement.Record) error {
+func (*browserDNSProvider) Update(context.Context, dnsmanagement.Zone, dnsmanagement.Record, dnsmanagement.Record) error {
 	return errors.New("unexpected fixture update")
 }
-func (*browserDNSProvider) Delete(context.Context, string, string) error {
+func (*browserDNSProvider) Delete(context.Context, dnsmanagement.Zone, dnsmanagement.Record) error {
 	return errors.New("unexpected fixture delete")
 }

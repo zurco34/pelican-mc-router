@@ -1,9 +1,13 @@
 package dnsmanagement
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,7 +22,32 @@ var identifier = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func providerID(value string) bool { return identifier.MatchString(value) }
 
+func providerName(name string) string {
+	if name == "" {
+		return Cloudflare
+	}
+	return name
+}
+
+func validProvider(name string) bool { _, ok := capability(name); return ok }
+
+func validID(provider, value string) bool {
+	switch provider {
+	case Cloudflare, Domeneshop:
+		return recordID(provider, value)
+	case Hetzner, GoogleDNS:
+		return domeneshopID(value)
+	case Route53:
+		return safePathID.MatchString(value)
+	default:
+		return checkNamedZone(Zone{ID: value, Name: value}) == nil
+	}
+}
+
 type Document struct {
+	Scope    string   `json:"scope,omitempty"`
+	Account  string   `json:"account,omitempty"`
+	Provider string   `json:"provider,omitempty"`
 	Enabled  bool     `json:"enabled"`
 	ZoneID   string   `json:"zone_id"`
 	ZoneName string   `json:"zone_name"`
@@ -39,14 +68,16 @@ func normalized(name string) string {
 }
 
 func validDocument(doc *Document) error {
+	doc.Provider = providerName(doc.Provider)
 	doc.ZoneName = normalized(doc.ZoneName)
-	if len(doc.Records) > 64 || doc.Records == nil {
+	abilities, known := capability(doc.Provider)
+	if !known || !validScope(doc.Scope) || !validScope(doc.Account) || len(doc.Records) > 64 || doc.Records == nil || (!abilities.Writable && doc.Enabled) {
 		return ErrInvalid
 	}
 	if doc.ZoneID == "" && !doc.Enabled && len(doc.Records) == 0 {
 		return nil
 	}
-	if !providerID(doc.ZoneID) || doc.ZoneName == "" || router.ValidatePolicyNames(doc.ZoneName, nil) != nil {
+	if !validID(doc.Provider, doc.ZoneID) || doc.ZoneName == "" || router.ValidatePolicyNames(doc.ZoneName, nil) != nil {
 		return ErrInvalid
 	}
 	seen := map[recordKey]bool{}
@@ -58,10 +89,10 @@ func validDocument(doc *Document) error {
 		if !srv {
 			parent = r.Name
 		}
-		if r.ID != "" || r.Comment != "" || r.Proxied != nil || r.Name == "" ||
+		if !slices.Contains(abilities.Types, r.Type) || r.ID != "" || r.Comment != "" || r.Proxied != nil || r.Name == "" ||
 			router.ValidatePolicyNames(parent, nil) != nil ||
 			(parent != doc.ZoneName && !strings.HasSuffix(parent, "."+doc.ZoneName)) ||
-			(r.TTL != 1 && (r.TTL < 60 || r.TTL > 86400)) || seen[key(*r)] {
+			!validTTL(doc.Provider, r.TTL) || seen[key(*r)] {
 			return ErrInvalid
 		}
 		seen[key(*r)] = true
@@ -105,6 +136,24 @@ func validDocument(doc *Document) error {
 	return nil
 }
 
+func validTTL(provider string, ttl int) bool {
+	if provider == Domeneshop {
+		return ttl >= 60 && ttl <= 604800 && ttl%60 == 0
+	}
+	switch provider {
+	case Cloudflare:
+		return ttl == 1 || ttl >= 60 && ttl <= 86400
+	case GoDaddy:
+		return ttl >= 600 && ttl <= 86400
+	case Porkbun:
+		return ttl >= 600 && ttl <= 86400
+	case DigitalOcean:
+		return ttl >= 30 && ttl <= 86400
+	default:
+		return ttl >= 60 && ttl <= 86400
+	}
+}
+
 func sameRecord(a, b Record) bool {
 	if a.Name != b.Name || a.Type != b.Type || a.TTL != b.TTL || (a.Proxied != nil && *a.Proxied) {
 		return false
@@ -120,17 +169,40 @@ func sameRecord(a, b Record) bool {
 	return normalized(a.Content) == normalized(b.Content)
 }
 
-// A pre-staged empty ID may recover a create that reached the provider before
-// the reply or SQLite update was lost. It requires the installation marker.
-func owns(r Record, owned map[recordKey]string, marker string) bool {
-	id, exists := owned[key(r)]
-	return exists && r.Comment == marker && providerID(r.ID) && (id == "" || id == r.ID)
+type ownedRecord struct{ id, fingerprint string }
+
+func recordFingerprint(record Record) string {
+	record.ID, record.Comment, record.Proxied = "", "", nil
+	raw, _ := json.Marshal(record)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
-func plan(doc Document, records []Record, owned map[recordKey]string, marker string) []Operation {
+func owns(provider string, r Record, ownership ownedRecord, marker string) bool {
+	if r.protected || provider == AzureDNS && (marker == "" || r.Comment != marker || r.version == "") {
+		return false
+	}
+	if provider != Cloudflare {
+		return recordID(provider, r.ID) && ownership.id == r.ID && ownership.fingerprint == recordFingerprint(r)
+	}
+	// Only Cloudflare has a marker that can recover the ID after a lost create reply.
+	return r.Comment == marker && providerID(r.ID) && (ownership.id == "" || ownership.id == r.ID)
+}
+
+func plan(doc Document, records []Record, owned map[recordKey]ownedRecord, marker string) []Operation {
 	operations := []Operation{}
 	desired := map[recordKey]bool{}
 	observed := map[recordKey]bool{}
+	byID := map[string]recordKey{}
+	if doc.Provider != Cloudflare {
+		for _, r := range records {
+			byID[r.ID] = key(r)
+		}
+	}
+	moved := func(k recordKey, entry ownedRecord) bool {
+		actual, exists := byID[entry.id]
+		return exists && actual != k
+	}
 	for _, r := range doc.Records {
 		desired[key(r)] = true
 		var candidates []Record
@@ -144,32 +216,38 @@ func plan(doc Document, records []Record, owned map[recordKey]string, marker str
 		}
 		action := "create"
 		var current *Record
-		if len(candidates) == 1 && candidates[0].Type == r.Type && owns(candidates[0], owned, marker) {
+		entry, tracked := owned[key(r)]
+		if tracked && len(candidates) == 1 && candidates[0].Type == r.Type && owns(doc.Provider, candidates[0], entry, marker) {
 			current = &candidates[0]
 			action = "update"
 			if sameRecord(*current, r) {
 				action = "match"
 			}
-		} else if len(candidates) > 0 {
+		} else if len(candidates) > 0 || doc.Provider != Cloudflare && tracked && (entry.id == "" || moved(key(r), entry)) {
 			action = "conflict"
 		}
 		operations = append(operations, Operation{Action: action, Record: r, Current: current})
 	}
 	for _, r := range records {
-		if _, known := owned[key(r)]; !known || desired[key(r)] {
+		entry, known := owned[key(r)]
+		if !known || desired[key(r)] {
 			continue
 		}
 		action := "delete"
-		if observed[key(r)] || !owns(r, owned, marker) {
+		if observed[key(r)] || !owns(doc.Provider, r, entry, marker) {
 			action = "conflict"
 		}
 		current := r
 		operations = append(operations, Operation{Action: action, Record: Record{Name: r.Name, Type: r.Type}, Current: &current})
 		observed[key(r)] = true
 	}
-	for k := range owned {
+	for k, entry := range owned {
 		if !desired[k] && !observed[k] {
-			operations = append(operations, Operation{Action: "forget", Record: Record{Name: k.name, Type: k.kind}})
+			action := "forget"
+			if moved(k, entry) {
+				action = "conflict"
+			}
+			operations = append(operations, Operation{Action: action, Record: Record{Name: k.name, Type: k.kind}})
 		}
 	}
 	sort.Slice(operations, func(i, j int) bool {

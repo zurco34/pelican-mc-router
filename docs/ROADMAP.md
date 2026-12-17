@@ -1,5 +1,7 @@
 # Roadmap
 
+The [v2.2.0 DNS roadmap](DNS-V2.2-ROADMAP.md) tracks the multi-provider candidate.
+
 ## Product milestones
 
 See the [product vision](PRODUCT-VISION.md) and the acceptance checklist for each milestone.

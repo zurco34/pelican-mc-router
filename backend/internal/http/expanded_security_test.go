@@ -33,6 +33,8 @@ func TestInsecureBrowserOriginCannotSubmitCredentials(t *testing.T) {
 		{http.MethodPut, "/api/v1/dns", `{"api_token":"fixture"}`},
 		{http.MethodPost, "/api/v1/dns/preview", `{"api_token":"fixture"}`},
 		{http.MethodPost, "/api/v1/dns/test", `{"api_token":"fixture"}`},
+		{http.MethodPost, "/api/v1/dns/test", `{"provider":"domeneshop","api_secret":"fixture"}`},
+		{http.MethodPut, "/api/v1/dns/accounts", `{"provider":"domeneshop","api_secret":"fixture"}`},
 		{http.MethodPut, "/api/v1/notifications/http", `{"endpoint":"fixture"}`},
 	} {
 		t.Run(action.path, func(t *testing.T) {
@@ -79,7 +81,7 @@ func TestExpandedManagementReadBoundaries(t *testing.T) {
 	for _, path := range []string{
 		"/dashboard/panels", "/dashboard/public-status", "/dashboard/monitoring",
 		"/dashboard/notifications", "/dashboard/dns", "/api/v1/panels", "/api/v1/public-status",
-		"/api/v1/monitoring/history", "/api/v1/notifications", "/api/v1/dns",
+		"/api/v1/monitoring/history", "/api/v1/notifications", "/api/v1/dns", "/api/v1/dns/management",
 	} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -108,6 +110,9 @@ func TestExpandedManagementMutationBoundaries(t *testing.T) {
 		{http.MethodPost, "/api/v1/dns/preview"},
 		{http.MethodPost, "/api/v1/dns/test"},
 		{http.MethodPost, "/api/v1/dns/reconcile"},
+		{http.MethodPut, "/api/v1/dns/accounts"},
+		{http.MethodDelete, "/api/v1/dns/accounts"},
+		{http.MethodDelete, "/api/v1/dns/scopes"},
 	}
 	for _, test := range []struct {
 		name   string

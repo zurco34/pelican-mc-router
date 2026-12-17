@@ -446,6 +446,8 @@ paths:
   /api/v1/dns:
     get:
       operationId: getDNSSettings
+      parameters:
+        - {in: query, name: scope, schema: {type: string, default: default}}
       security: [{oidcBearer: []}]
       responses:
         '200': {description: Credential-free DNS settings, content: {application/json: {schema: {$ref: '#/components/schemas/DNSSnapshot'}}}}
@@ -496,8 +498,10 @@ paths:
   /api/v1/dns/reconcile:
     post:
       operationId: reconcileDNS
+      parameters:
+        - {$ref: '#/components/parameters/ManagementCSRF'}
+        - {in: query, name: scope, schema: {type: string, default: default}}
       security: [{oidcBearer: []}]
-      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
       responses:
         '204': {description: Saved owned records reconciled}
         '400': {$ref: '#/components/responses/Error'}
@@ -506,6 +510,56 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/management:
+    get:
+      operationId: getDNSManagement
+      summary: List provider capabilities, credential-free accounts, zones and recent synchronization states
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: DNS management inventory, content: {application/json: {schema: {$ref: '#/components/schemas/DNSManagement'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/accounts:
+    put:
+      operationId: saveDNSAccount
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      summary: Create, update or rotate credentials for a DNS account
+      security: [{oidcBearer: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSAccountChange'}}}}
+      responses:
+        '200': {description: Credential-free account, content: {application/json: {schema: {$ref: '#/components/schemas/DNSAccount'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeDNSAccount
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      summary: Remove an account with no assigned zones
+      security: [{oidcBearer: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSRevision'}}}}
+      responses:
+        '204': {description: Account removed}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/scopes:
+    delete:
+      operationId: removeDNSZone
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      summary: Remove a disabled zone with no tracked DNS record ownership
+      security: [{oidcBearer: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSRevision'}}}}
+      responses:
+        '204': {description: Zone removed}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+
   /dashboard/notifications:
     get:
       operationId: dashboardNotifications
@@ -893,6 +947,70 @@ components:
               id: {type: string, maxLength: 128}
               name: {type: string, maxLength: 100}
               address: {type: string, maxLength: 253}
+    DNSRevision:
+      type: object
+      required: [id, revision]
+      properties:
+        id: {type: string}
+        revision: {type: integer, format: int64, minimum: 0}
+    DNSCredentials:
+      type: object
+      properties:
+        api_token: {type: string, writeOnly: true, maxLength: 4096}
+        api_secret: {type: string, writeOnly: true, maxLength: 512}
+        api_account: {type: string, writeOnly: true, maxLength: 254}
+        api_client_ip: {type: string, writeOnly: true, maxLength: 45}
+        api_session_token: {type: string, writeOnly: true, maxLength: 3000}
+    DNSAccountChange:
+      allOf:
+        - {$ref: '#/components/schemas/DNSCredentials'}
+        - type: object
+          required: [provider, label, enabled, revision]
+          properties:
+            id: {type: string}
+            provider: {type: string}
+            label: {type: string, maxLength: 80}
+            enabled: {type: boolean}
+            revision: {type: integer, format: int64, minimum: 0}
+    DNSAccount:
+      type: object
+      required: [id, provider, label, enabled, revision, credential_configured, checked_at]
+      properties:
+        id: {type: string}
+        provider: {type: string}
+        label: {type: string}
+        enabled: {type: boolean}
+        revision: {type: integer, format: int64}
+        credential_configured: {type: boolean}
+        checked_at: {type: string, format: date-time, nullable: true}
+    DNSManagement:
+      type: object
+      required: [providers, accounts, scopes, activity]
+      properties:
+        providers:
+          type: array
+          items:
+            type: object
+            required: [provider, name, secret_required, account_required, client_ip_required, writable, record_types]
+            properties:
+              provider: {type: string}
+              name: {type: string}
+              secret_required: {type: boolean}
+              account_required: {type: boolean}
+              client_ip_required: {type: boolean}
+              writable: {type: boolean}
+              record_types: {type: array, items: {type: string}}
+        accounts: {type: array, items: {$ref: '#/components/schemas/DNSAccount'}}
+        scopes: {type: array, items: {$ref: '#/components/schemas/DNSSnapshot'}}
+        activity:
+          type: array
+          items:
+            type: object
+            required: [scope, outcome, checked_at]
+            properties:
+              scope: {type: string}
+              outcome: {type: string}
+              checked_at: {type: string, format: date-time}
     DNSRecord:
       type: object
       required: [name, type, ttl]
@@ -912,6 +1030,9 @@ components:
       type: object
       required: [enabled, records]
       properties:
+        provider: {type: string, default: cloudflare}
+        account: {type: string, default: default}
+        scope: {type: string, default: default}
         enabled: {type: boolean}
         zone_id: {type: string}
         zone_name: {type: string}
@@ -920,9 +1041,9 @@ components:
     DNSChange:
       allOf:
         - {$ref: '#/components/schemas/DNSDocument'}
+        - {$ref: '#/components/schemas/DNSCredentials'}
         - type: object
           properties:
-            api_token: {type: string, writeOnly: true, maxLength: 4096}
             preview_token: {type: string}
     DNSSnapshot:
       allOf:
@@ -934,10 +1055,13 @@ components:
             state: {type: string}
             checked_at: {type: [string, 'null'], format: date-time}
     DNSTest:
-      type: object
-      properties:
-        api_token: {type: string, writeOnly: true, maxLength: 4096}
-        zone_id: {type: string}
+      allOf:
+        - {$ref: '#/components/schemas/DNSCredentials'}
+        - type: object
+          properties:
+            provider: {type: string}
+            account: {type: string}
+            zone_id: {type: string}
     DNSPreview:
       type: object
       properties:
