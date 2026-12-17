@@ -20,12 +20,15 @@ import (
 )
 
 type Service struct {
-	db           *sql.DB
-	vault        *credentials.Vault
-	provider     ProviderFactory
-	gate         chan struct{}
-	mu           sync.Mutex
-	blockedUntil time.Time
+	db             *sql.DB
+	vault          *credentials.Vault
+	providers      map[string]ProviderFactory
+	settings       chan struct{}
+	mu             sync.Mutex
+	accounts       map[string]*accountGate
+	rates          map[string]rateState
+	routes         RoutesSource
+	dynamicAddress DynamicAddressSource
 }
 
 type Snapshot struct {
@@ -39,9 +42,16 @@ type Snapshot struct {
 
 type Change struct {
 	Document
+	Credential
 	Revision int64  `json:"revision"`
-	Token    string `json:"api_token,omitempty"`
 	Preview  string `json:"preview_token,omitempty"`
+}
+
+type TestRequest struct {
+	Credential
+	Provider string `json:"provider,omitempty"`
+	ZoneID   string `json:"zone_id"`
+	Account  string `json:"account,omitempty"`
 }
 
 type Preview struct {
@@ -55,26 +65,51 @@ type stored struct {
 	ciphertext, marker string
 }
 
-func New(db *sql.DB, vault *credentials.Vault, provider ProviderFactory) *Service {
-	return &Service{db: db, vault: vault, provider: provider, gate: make(chan struct{}, 1)}
+func New(db *sql.DB, vault *credentials.Vault, providers map[string]ProviderFactory) *Service {
+	return &Service{db: db, vault: vault, providers: providers, settings: make(chan struct{}, 1), accounts: make(map[string]*accountGate), rates: make(map[string]rateState)}
 }
 
-func (s *Service) load(ctx context.Context) (stored, error) {
-	value := stored{Snapshot: Snapshot{Document: Document{Records: []Record{}}, State: "disabled", Available: s.vault != nil && s.provider != nil}}
+const defaultScope = "default"
+
+func scopeID(id string) string {
+	if id == "" {
+		return defaultScope
+	}
+	return id
+}
+
+func validScope(id string) bool {
+	if id == "" || id == defaultScope {
+		return true
+	}
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.String() == id && parsed != uuid.Nil
+}
+
+func (s *Service) load(ctx context.Context, scope string) (stored, error) {
+	scope = scopeID(scope)
+	value := stored{Snapshot: Snapshot{Document: Document{Scope: scope, Provider: Cloudflare, Records: []Record{}}, State: "disabled", Available: s.vault != nil && len(s.providers) > 0}}
 	var data string
 	var checked int64
-	err := s.db.QueryRowContext(ctx, `SELECT revision,document,credential,ownership_marker,state,checked_at FROM dns_configuration WHERE singleton=1`).
-		Scan(&value.Revision, &data, &value.ciphertext, &value.marker, &value.State, &checked)
+	var account, provider string
+	var enabled bool
+	err := s.db.QueryRowContext(ctx, `SELECT d.revision,d.document,a.credential,d.ownership_marker,d.state,d.checked_at,a.id,a.provider,a.enabled
+ FROM dns_scopes d JOIN dns_accounts a ON a.id=d.account WHERE d.id=?`, scope).
+		Scan(&value.Revision, &data, &value.ciphertext, &value.marker, &value.State, &checked, &account, &provider, &enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return value, nil
 	}
 	if err != nil {
 		return value, err
 	}
-	if json.Unmarshal([]byte(data), &value.Document) != nil {
+	if json.Unmarshal([]byte(data), &value.Document) != nil || !validProvider(provider) {
 		return value, ErrUnavailable
 	}
+	value.Scope, value.Provider, value.Account = scope, provider, account
 	value.CredentialConfigured = value.ciphertext != ""
+	if !enabled {
+		value.State = "account_disabled"
+	}
 	if checked > 0 {
 		at := time.Unix(checked, 0).UTC()
 		value.CheckedAt = &at
@@ -83,172 +118,348 @@ func (s *Service) load(ctx context.Context) (stored, error) {
 }
 
 func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
-	value, err := s.load(ctx)
+	return s.ScopeSnapshot(ctx, defaultScope)
+}
+
+func (s *Service) ScopeSnapshot(ctx context.Context, scope string) (Snapshot, error) {
+	if !validScope(scope) {
+		return Snapshot{}, ErrInvalid
+	}
+	value, err := s.load(ctx, scope)
+	if err == nil && value.Revision == 0 && scopeID(scope) != defaultScope {
+		err = ErrInvalid
+	}
 	return value.Snapshot, err
 }
 
-func (s *Service) enter(ctx context.Context) error {
+func (s *Service) lockSettings(ctx context.Context) error {
 	select {
-	case s.gate <- struct{}{}:
+	case s.settings <- struct{}{}:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-func (s *Service) leave() { <-s.gate }
+func (s *Service) unlockSettings() { <-s.settings }
 
-func (s *Service) providerFor(ctx context.Context, current stored, key string) (Provider, error) {
-	if !current.Available {
+func credentialScope(account, provider string) string {
+	if scopeID(account) == defaultScope && provider == Cloudflare {
+		return "cloudflare:dns"
+	}
+	return provider + ":dns:" + scopeID(account)
+}
+
+func (s *Service) providerFor(ctx context.Context, current stored, name string, credential Credential) (Provider, error) {
+	if !validProvider(name) || !validCredential(name, credential) {
+		return nil, ErrInvalid
+	}
+	factory := s.providers[name]
+	if s.vault == nil || factory == nil || current.State == "account_disabled" {
 		return nil, ErrUnavailable
 	}
+	account := scopeID(current.Account)
 	s.mu.Lock()
-	blocked := time.Now().Before(s.blockedUntil)
+	retry := time.Until(s.rates[account].until)
 	s.mu.Unlock()
-	if blocked {
-		return nil, limitError{time.Minute}
+	if retry > 0 {
+		return nil, limitError{retry}
 	}
-	if key != "" {
-		if len(key) > 4096 || strings.TrimSpace(key) != key || strings.IndexFunc(key, unicode.IsControl) >= 0 {
-			return nil, ErrInvalid
-		}
-		return s.provider(ctx, key)
+	if credential != (Credential{}) {
+		return factory(ctx, credential)
 	}
-	raw, err := s.vault.Open("cloudflare:dns", current.ciphertext)
+	if name != current.Provider || current.ciphertext == "" {
+		return nil, ErrUnavailable
+	}
+	raw, err := s.vault.Open(credentialScope(account, name), current.ciphertext)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
 	defer clear(raw)
-	return s.provider(ctx, string(raw))
+	if account == defaultScope && name == Cloudflare {
+		credential.Token = string(raw)
+	} else if json.Unmarshal(raw, &credential) != nil {
+		return nil, ErrUnavailable
+	}
+	if credential.Token == "" || !validCredential(name, credential) {
+		return nil, ErrUnavailable
+	}
+	return factory(ctx, credential)
 }
 
-func (s *Service) limit(err error) error {
+func validCredential(name string, c Credential) bool {
+	if c == (Credential{}) {
+		return true
+	}
+	valid := func(value string, maxLength int) bool {
+		return value != "" && len(value) <= maxLength && strings.TrimSpace(value) == value && strings.IndexFunc(value, unicode.IsControl) < 0
+	}
+	cap, ok := capability(name)
+	if !ok || !valid(c.Token, 4096) {
+		return false
+	}
+	if c.Session != "" && (name != Route53 || !valid(c.Session, 3000)) {
+		return false
+	}
+	if cap.Secret != (c.Secret != "") || cap.Account != (c.User != "") || cap.ClientIP != (c.ClientIP != "") {
+		return false
+	}
+	return (!cap.Secret || valid(c.Token, 512) && !strings.Contains(c.Token, ":") && valid(c.Secret, 512)) &&
+		(!cap.Account || valid(c.User, 254)) && (!cap.ClientIP || valid(c.ClientIP, 45))
+}
+
+func (s *Service) seal(account, name string, credential Credential) (string, error) {
+	if s.vault == nil {
+		return "", ErrUnavailable
+	}
+	var raw []byte
+	if account == defaultScope && name == Cloudflare {
+		raw = []byte(credential.Token)
+	} else {
+		raw, _ = json.Marshal(credential)
+	}
+	defer clear(raw)
+	if len(raw) > 4096 {
+		return "", ErrInvalid
+	}
+	value, err := s.vault.Seal(credentialScope(account, name), raw)
+	if err != nil {
+		return "", ErrUnavailable
+	}
+	return value, nil
+}
+
+func (s *Service) limit(account string, err error) error {
+	account = scopeID(account)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		delete(s.rates, account)
+		return nil
+	}
 	var rate limitError
 	if errors.As(err, &rate) {
-		s.mu.Lock()
-		s.blockedUntil = time.Now().Add(rate.wait)
-		s.mu.Unlock()
+		wait := min(15*time.Minute, max(15*time.Second, s.rates[account].wait*2, rate.wait))
+		s.rates[account] = rateState{time.Now().Add(wait), wait}
 	}
 	return err
 }
 
-func (s *Service) Test(ctx context.Context, token, zone string) ([]Zone, error) {
-	if err := s.enter(ctx); err != nil {
-		return nil, err
+func (s *Service) Test(ctx context.Context, input TestRequest) ([]Zone, error) {
+	if !validScope(input.Account) {
+		return nil, ErrInvalid
 	}
-	defer s.leave()
-	current, err := s.load(ctx)
+	accountKey := scopeID(input.Account)
+	if input.Account == "" && input.Credential != (Credential{}) && validProvider(providerName(input.Provider)) {
+		accountKey = "new:" + providerName(input.Provider)
+	}
+	unlock, err := s.lockAccounts(ctx, accountKey)
 	if err != nil {
 		return nil, err
 	}
-	provider, err := s.providerFor(ctx, current, token)
+	defer unlock()
+	current, err := s.accountStored(ctx, input.Account)
+	if err != nil {
+		return nil, err
+	}
+	name := input.Provider
+	if name == "" {
+		name = current.Provider
+	}
+	connection := current
+	connection.Account = accountKey
+	provider, err := s.providerFor(ctx, connection, name, input.Credential)
 	if err != nil {
 		return nil, err
 	}
 	zones, err := provider.Zones(ctx)
 	if err != nil {
-		return nil, s.limit(err)
+		return nil, s.limit(accountKey, err)
 	}
-	if zone != "" {
-		if !providerID(zone) || !slices.ContainsFunc(zones, func(v Zone) bool { return v.ID == zone }) {
+	if input.ZoneID != "" {
+		index := slices.IndexFunc(zones, func(v Zone) bool { return v.ID == input.ZoneID })
+		if !validID(name, input.ZoneID) || index < 0 {
 			return nil, ErrInvalid
 		}
-		if _, err := provider.Records(ctx, zone); err != nil {
-			return nil, s.limit(err)
+		if _, err := provider.Records(ctx, zones[index]); err != nil {
+			return nil, s.limit(accountKey, err)
 		}
 	}
-	return zones, nil
+	if input.Credential == (Credential{}) && current.ciphertext != "" {
+		if _, err := s.db.ExecContext(ctx, `UPDATE dns_accounts SET checked_at=? WHERE id=?`, time.Now().Unix(), current.Account); err != nil {
+			return nil, err
+		}
+	}
+	return zones, s.limit(accountKey, nil)
 }
 
-func (s *Service) ownership(ctx context.Context, zone string) (map[recordKey]string, error) {
-	records := map[recordKey]string{}
-	rows, err := s.db.QueryContext(ctx, `SELECT name,kind,provider_id FROM dns_owned_records WHERE zone=?`, zone)
+func (s *Service) ownership(ctx context.Context, doc Document) (map[recordKey]ownedRecord, error) {
+	records := map[recordKey]ownedRecord{}
+	rows, err := s.db.QueryContext(ctx, `SELECT name,kind,provider_id,fingerprint FROM dns_owned_records WHERE scope=?`, doc.Scope)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var k recordKey
-		var id string
-		if err := rows.Scan(&k.name, &k.kind, &id); err != nil {
+		var entry ownedRecord
+		if err := rows.Scan(&k.name, &k.kind, &entry.id, &entry.fingerprint); err != nil {
 			return nil, err
 		}
-		records[k] = id
+		records[k] = entry
 	}
 	return records, rows.Err()
 }
 
-func (s *Service) inspect(ctx context.Context, p Provider, doc Document, marker string) ([]Operation, error) {
-	records, err := p.Records(ctx, doc.ZoneID)
+func (s *Service) observe(ctx context.Context, p Provider, doc Document) ([]Record, error) {
+	records, err := p.Records(ctx, Zone{ID: doc.ZoneID, Name: doc.ZoneName})
 	if err != nil {
-		return nil, s.limit(err)
+		return nil, s.limit(doc.Account, err)
 	}
 	for i := range records {
 		records[i].Name = normalized(records[i].Name)
+		if records[i].Name != doc.ZoneName && !strings.HasSuffix(records[i].Name, "."+doc.ZoneName) {
+			return nil, ErrUnavailable
+		}
 	}
-	owned, err := s.ownership(ctx, doc.ZoneID)
+	return records, nil
+}
+
+func (s *Service) inspect(ctx context.Context, p Provider, doc Document, marker string) ([]Operation, error) {
+	records, err := s.observe(ctx, p, doc)
 	if err != nil {
 		return nil, err
 	}
-	return plan(doc, records, owned, marker), nil
+	owned, err := s.ownership(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := s.pending(ctx, doc.Scope)
+	if err != nil {
+		return nil, err
+	}
+	result := withoutPending(plan(doc, records, owned, marker), pending)
+	for _, op := range pending {
+		record := Record{Name: op.name, Type: op.kind}
+		if op.after != nil {
+			record = *op.after
+		}
+		result = append(result, Operation{Action: "verify", Record: record, Current: op.before})
+	}
+	return result, nil
+}
+
+func withoutPending(ops []Operation, pending []pendingOperation) []Operation {
+	return slices.DeleteFunc(ops, func(op Operation) bool {
+		return pendingForName(pending, op.Record.Name)
+	})
 }
 
 func (s *Service) Change(ctx context.Context, change Change, preview bool) (Preview, error) {
-	if err := s.enter(ctx); err != nil {
-		return Preview{}, err
-	}
-	defer s.leave()
+	change.Scope = scopeID(change.Scope)
+	change.Account = scopeID(change.Account)
 	if err := validDocument(&change.Document); err != nil {
 		return Preview{}, err
 	}
-	current, err := s.load(ctx)
+	if !validCredential(change.Provider, change.Credential) {
+		return Preview{}, ErrInvalid
+	}
+	replacing := change.Credential != (Credential{})
+	if replacing && change.ZoneID == "" {
+		return Preview{}, ErrInvalid
+	}
+	if replacing && s.vault == nil {
+		return Preview{}, ErrUnavailable
+	}
+	initial, err := s.load(ctx, change.Scope)
 	if err != nil {
 		return Preview{}, err
 	}
-	if current.Revision != change.Revision {
+	from := initial.Account
+	if from == "" {
+		from = change.Account
+	}
+	unlock, err := s.lockAccounts(ctx, from, change.Account)
+	if err != nil {
+		return Preview{}, err
+	}
+	defer unlock()
+	current, err := s.load(ctx, change.Scope)
+	if err != nil {
+		return Preview{}, err
+	}
+	if current.Revision != change.Revision || current.Account != initial.Account {
 		return Preview{}, ErrConflict
 	}
 	result := Preview{Operations: []Operation{}}
-	if current.ZoneID != "" && current.ZoneID != change.ZoneID {
-		owned, err := s.ownership(ctx, current.ZoneID)
+	switching := current.Provider != change.Provider || current.Account != "" && current.Account != change.Account
+	if current.ZoneID != "" && (switching || current.ZoneID != change.ZoneID) {
+		owned, err := s.hasOwnership(ctx, current.Scope)
 		if err != nil {
 			return result, err
 		}
-		if len(owned) > 0 {
+		if owned {
 			return result, ErrConflict
 		}
 	}
-	if change.Enabled || change.Token != "" {
-		provider, err := s.providerFor(ctx, current, change.Token)
+	account, err := s.accountStored(ctx, change.Account)
+	if err != nil {
+		return result, err
+	}
+	legacy := change.Scope == defaultScope && change.Account == defaultScope
+	if !legacy && (replacing || account.Provider != change.Provider) {
+		return result, ErrInvalid
+	}
+	if legacy && account.Provider != change.Provider && !replacing {
+		return result, ErrInvalid
+	}
+	if err := s.checkZoneAssignment(ctx, change.Document); err != nil {
+		return result, err
+	}
+	if change.ZoneID != "" && (change.Enabled || replacing || current.ZoneID != change.ZoneID || switching) {
+		provider, err := s.providerFor(ctx, account, change.Provider, change.Credential)
 		if err != nil {
 			return result, err
 		}
 		zones, err := provider.Zones(ctx)
 		if err != nil {
-			return result, s.limit(err)
+			return result, s.limit(change.Account, err)
 		}
 		if !slices.ContainsFunc(zones, func(z Zone) bool { return z.ID == change.ZoneID && normalized(z.Name) == change.ZoneName }) {
 			return result, ErrInvalid
 		}
-		result.Operations, err = s.inspect(ctx, provider, change.Document, current.marker)
+		effective, _, err := s.expanded(ctx, change.Document)
+		if err != nil {
+			return result, err
+		}
+		result.Operations, err = s.inspect(ctx, provider, effective, current.marker)
 		if err != nil {
 			return result, err
 		}
 		result.Conflict = slices.ContainsFunc(result.Operations, func(o Operation) bool { return o.Action == "conflict" })
 	}
-	key := change.Token
+	secret := change.Credential
 	confirmation := change.Preview
 	change.Preview = ""
-	if key != "" {
-		change.Token = s.vault.PreviewBinding(key)
+	if replacing {
+		data, _ := json.Marshal(secret)
+		change.Credential = Credential{Token: s.vault.PreviewBinding(string(data))}
+		clear(data)
 	}
-	raw, _ := json.Marshal([]any{change, result.Operations})
+	raw, _ := json.Marshal([]any{change, account.Revision, result.Operations})
 	sum := sha256.Sum256(raw)
 	result.Token = hex.EncodeToString(sum[:])
+	for i := range result.Operations {
+		if before := result.Operations[i].Current; before != nil {
+			clean := publicRecord(*before)
+			result.Operations[i].Current = &clean
+		}
+		result.Operations[i].Record = publicRecord(result.Operations[i].Record)
+	}
 	if preview {
 		return result, nil
 	}
-	if (change.Enabled || key != "") && (confirmation == "" || confirmation != result.Token) {
+	if (change.Enabled || replacing) && (confirmation == "" || confirmation != result.Token) {
 		return result, ErrConflict
 	}
 	if change.Enabled && result.Conflict {
@@ -261,24 +472,96 @@ func (s *Service) Change(ctx context.Context, change Change, preview bool) (Prev
 		}
 		current.marker = "pelican-mc-router:" + marker.String()
 	}
-	if key != "" {
-		raw := []byte(key)
-		defer clear(raw)
-		current.ciphertext, err = s.vault.Seal("cloudflare:dns", raw)
+	if replacing {
+		account.ciphertext, err = s.seal(change.Account, change.Provider, secret)
 		if err != nil {
-			return result, ErrUnavailable
+			return result, err
 		}
 	}
+	if err := s.lockSettings(ctx); err != nil {
+		return result, err
+	}
+	defer s.unlockSettings()
+	latest, err := s.load(ctx, change.Scope)
+	if err != nil {
+		return result, err
+	}
+	if latest.Revision != change.Revision || latest.Account != current.Account {
+		return result, ErrConflict
+	}
+	if err := s.checkZoneAssignment(ctx, change.Document); err != nil {
+		return result, err
+	}
+
 	state := "disabled"
 	if change.Enabled {
 		state = "pending"
 	}
 	document, _ := json.Marshal(change.Document)
-	_, err = s.db.ExecContext(ctx, `INSERT INTO dns_configuration
- (singleton,revision,document,credential,ownership_marker,state) VALUES(1,?,?,?,?,?)
- ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,document=excluded.document,credential=excluded.credential,
- ownership_marker=excluded.ownership_marker,state=excluded.state,checked_at=0`, current.Revision+1, string(document), current.ciphertext, current.marker, state)
-	return result, err
+	if current.Revision == 0 {
+		var count int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM dns_scopes`).Scan(&count); err != nil {
+			return result, err
+		}
+		if count >= 32 {
+			return result, ErrInvalid
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	if legacy {
+		abilities, _ := capability(change.Provider)
+		if replacing {
+			var other int
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_scopes WHERE account=? AND id<>?)`, defaultScope, defaultScope).Scan(&other); err != nil {
+				return result, err
+			}
+			if other != 0 {
+				return result, ErrConflict
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO dns_accounts (id,provider,label,credential) VALUES(?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET provider=excluded.provider,label=excluded.label,credential=excluded.credential,
+ revision=dns_accounts.revision+1 WHERE excluded.credential<>dns_accounts.credential`,
+			defaultScope, change.Provider, abilities.Name, account.ciphertext)
+		if err != nil {
+			return result, err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO dns_scopes (id,account,zone_name,revision,document,ownership_marker,state) VALUES(?,?,?,?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET account=excluded.account,zone_name=excluded.zone_name,revision=excluded.revision,document=excluded.document,
+ state=excluded.state,checked_at=0`, change.Scope, change.Account, change.ZoneName, current.Revision+1, string(document), current.marker, state)
+	if err != nil {
+		return result, err
+	}
+	return result, tx.Commit()
+}
+
+func (s *Service) checkZoneAssignment(ctx context.Context, doc Document) error {
+	if doc.Default {
+		var exists bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_scopes WHERE id<>? AND json_extract(document,'$.default_domain')=1)`, doc.Scope).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return ErrConflict
+		}
+	}
+	if doc.ZoneName != "" {
+		var exists int
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_scopes WHERE id<>? AND zone_name<>'' AND
+ (zone_name=? OR substr(zone_name,-length(?)-1)='.'||? OR substr(?,-length(zone_name)-1)='.'||zone_name))`,
+			doc.Scope, doc.ZoneName, doc.ZoneName, doc.ZoneName, doc.ZoneName).Scan(&exists); err != nil {
+			return err
+		}
+		if exists != 0 {
+			return ErrConflict
+		}
+	}
+	return nil
 }
 
 // Verify and persist the reviewed preview before the worker may perform writes.
@@ -287,14 +570,21 @@ func (s *Service) Save(ctx context.Context, change Change) error {
 	return err
 }
 
-func (s *Service) Reconcile(ctx context.Context) error {
-	if err := s.enter(ctx); err != nil {
+var ErrVerification = errors.New("awaiting confirmation of an acknowledged DNS change")
+
+func (s *Service) Reconcile(ctx context.Context) error { return s.ReconcileScope(ctx, defaultScope) }
+
+func (s *Service) ReconcileScope(ctx context.Context, scope string) error {
+	if !validScope(scope) {
+		return ErrInvalid
+	}
+	current, unlock, err := s.lockScope(ctx, scope)
+	if err != nil {
 		return err
 	}
-	defer s.leave()
-	current, err := s.load(ctx)
-	if err != nil || !current.Enabled {
-		return err
+	defer unlock()
+	if !current.Enabled || current.State == "account_disabled" {
+		return nil
 	}
 	state := "matched"
 	err = s.reconcile(ctx, current)
@@ -303,98 +593,169 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		if errors.Is(err, ErrConflict) {
 			state = "conflict"
 		}
+		if errors.Is(err, ErrDiscovery) {
+			state = "discovery_unavailable"
+		}
 		var rate limitError
 		if errors.As(err, &rate) {
 			state = "rate_limited"
 		}
+		if errors.Is(err, ErrVerification) {
+			state = "verification_pending"
+		}
 	}
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	_, mark := s.db.ExecContext(finish, `UPDATE dns_configuration SET state=?,checked_at=? WHERE singleton=1`, state, time.Now().Unix())
+	mark := s.report(finish, current.Scope, current.Account, state)
 	return errors.Join(err, mark)
 }
 
 func (s *Service) reconcile(ctx context.Context, current stored) error {
-	provider, err := s.providerFor(ctx, current, "")
+	pending, err := s.pending(ctx, current.Scope)
 	if err != nil {
 		return err
 	}
-	operations, err := s.inspect(ctx, provider, current.Document, current.marker)
+	provider, err := s.providerFor(ctx, current, current.Provider, Credential{})
+	if err != nil {
+		return errors.Join(err, pendingResult(pending))
+	}
+	observed, err := s.observe(ctx, provider, current.Document)
+	if err != nil {
+		return errors.Join(err, pendingResult(pending))
+	}
+	pending, err = s.settle(ctx, current, observed, pending)
 	if err != nil {
 		return err
 	}
+	effective, _, err := s.expanded(ctx, current.Document)
+	if err != nil {
+		return err
+	}
+	owned, err := s.ownership(ctx, effective)
+	if err != nil {
+		return err
+	}
+	operations := withoutPending(plan(effective, observed, owned, current.marker), pending)
 	if slices.ContainsFunc(operations, func(op Operation) bool { return op.Action == "conflict" }) {
 		return ErrConflict
 	}
+	wrote := false
 	for _, operation := range operations {
 		if err := ctx.Err(); err != nil {
+			if wrote {
+				return errors.Join(ErrVerification, err)
+			}
 			return err
 		}
-		r := operation.Record
-		r.Comment = current.marker
-		if r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME" {
-			value := false
-			r.Proxied = &value
-		}
-		zone := current.ZoneID
 		switch operation.Action {
-		case "create":
-			if err := s.remember(ctx, zone, r, ""); err != nil {
-				return err
-			}
-			saved, err := provider.Create(ctx, zone, r)
-			if err != nil {
-				return s.limit(err)
-			}
-			if normalized(saved.Name) != r.Name || saved.Type != r.Type || saved.Comment != current.marker || !providerID(saved.ID) {
-				return ErrUnavailable
-			}
-			if err := s.remember(ctx, zone, r, saved.ID); err != nil {
-				return err
-			}
 		case "match":
-			if err := s.remember(ctx, zone, r, operation.Current.ID); err != nil {
-				return err
+			err = s.confirm(ctx, current.Scope, *operation.Current, operation.Current.ID)
+		case "forget":
+			err = s.forget(ctx, current.Scope, operation.Record)
+		default:
+			err = s.mutate(ctx, provider, current, operation)
+			if err == nil {
+				wrote = true
 			}
-		case "update":
-			if err := provider.Update(ctx, zone, operation.Current.ID, r); err != nil {
-				return s.limit(err)
+		}
+		if err != nil {
+			if wrote {
+				return errors.Join(ErrVerification, err)
 			}
-			if err := s.remember(ctx, zone, r, operation.Current.ID); err != nil {
-				return err
-			}
-		case "delete", "forget":
-			if operation.Action == "delete" {
-				if err := provider.Delete(ctx, zone, operation.Current.ID); err != nil {
-					return s.limit(err)
-				}
-			}
-			if _, err := s.db.ExecContext(ctx, `DELETE FROM dns_owned_records WHERE zone=? AND name=? AND kind=?`, zone, r.Name, r.Type); err != nil {
-				return err
-			}
+			return err
 		}
 	}
-	return nil
+	if wrote {
+		pending, err = s.pending(ctx, current.Scope)
+		if err != nil {
+			return errors.Join(ErrVerification, err)
+		}
+		observed, err = s.observe(ctx, provider, current.Document)
+		if err != nil {
+			return errors.Join(ErrVerification, err)
+		}
+		pending, err = s.settle(ctx, current, observed, pending)
+		if err != nil {
+			return errors.Join(ErrVerification, err)
+		}
+	}
+	return s.limit(current.Account, pendingResult(pending))
 }
 
-func (s *Service) remember(ctx context.Context, zone string, r Record, id string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO dns_owned_records VALUES(?,?,?,?) ON CONFLICT(zone,name,kind) DO UPDATE SET provider_id=excluded.provider_id`, zone, r.Name, r.Type, id)
+func (s *Service) mutate(ctx context.Context, provider Provider, current stored, change Operation) error {
+	r := change.Record
+	if current.Provider == Cloudflare || current.Provider == AzureDNS {
+		r.Comment = current.marker
+	}
+	if current.Provider == Cloudflare && (r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME") {
+		value := false
+		r.Proxied = &value
+	}
+	op := pendingOperation{recordKey: key(r), action: change.Action, before: change.Current}
+	if change.Current != nil {
+		op.id = change.Current.ID
+	}
+	if change.Action != "delete" {
+		op.after = &r
+	}
+	if err := s.beginOperation(ctx, current, op); err != nil {
+		return err
+	}
+	zone := Zone{ID: current.ZoneID, Name: current.ZoneName}
+	var err error
+	switch op.action {
+	case "create":
+		var saved Record
+		saved, err = provider.Create(ctx, zone, r)
+		if err == nil {
+			if normalized(saved.Name) != r.Name || saved.Type != r.Type ||
+				(current.Provider == Cloudflare || current.Provider == AzureDNS) && saved.Comment != current.marker ||
+				!recordID(current.Provider, saved.ID) || !sameRecord(saved, r) {
+				err = ErrUnavailable
+			} else {
+				op.id = saved.ID
+			}
+		}
+	case "update":
+		err = provider.Update(ctx, zone, *op.before, r)
+	case "delete":
+		err = provider.Delete(ctx, zone, *op.before)
+	}
+	return errors.Join(s.limit(current.Account, err), s.finishSubmission(ctx, current, op, err))
+}
+
+func (s *Service) forget(ctx context.Context, scope string, r Record) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM dns_owned_records WHERE scope=? AND name=? AND kind=?`, scope, r.Name, r.Type)
+	return err
+}
+
+func (s *Service) confirm(ctx context.Context, scope string, r Record, id string) error {
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	return s.remember(finish, scope, r, id)
+}
+
+const rememberOwnership = `INSERT INTO dns_owned_records (scope,name,kind,provider_id,fingerprint) VALUES(?,?,?,?,?)
+ ON CONFLICT(scope,name,kind) DO UPDATE SET provider_id=excluded.provider_id,fingerprint=excluded.fingerprint`
+
+func (s *Service) remember(ctx context.Context, scope string, r Record, id string) error {
+	_, err := s.db.ExecContext(ctx, rememberOwnership, scope, r.Name, r.Type, id, recordFingerprint(r))
 	return err
 }
 
 func (s *Service) Serve(ctx context.Context) error {
 	ticker := time.NewTicker(2 * time.Minute)
 	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			bounded, cancel := context.WithTimeout(ctx, 35*time.Second)
-			if err := s.Reconcile(bounded); err != nil && ctx.Err() == nil {
-				log.Warn().Msg("DNS reconciliation incomplete")
-			}
-			cancel()
+	scheduleDNS(ctx, ticker.C, func(ctx context.Context) []Snapshot {
+		scopes, err := s.Scopes(ctx)
+		if err != nil && ctx.Err() == nil {
+			log.Warn().Msg("DNS scopes unavailable")
 		}
-	}
+		return scopes
+	}, func(bounded context.Context, scope string) {
+		if err := s.ReconcileScope(bounded, scope); err != nil && ctx.Err() == nil {
+			log.Warn().Msg("DNS reconciliation incomplete")
+		}
+	})
+	return nil
 }

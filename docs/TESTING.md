@@ -253,3 +253,23 @@ overwrite. Validate a generated stack with
 Go/browser tests still use synthetic credentials and separate private loopback
 fixtures; no production deployment or live panel credentials are required.
 See [release procedure](RELEASING.md) and [v2 checklist](milestones/v2.0.0-release.md).
+
+
+## Multi-provider DNS
+
+The DNS package exercises fixed API endpoints and record translation with
+mocked HTTP. It tests migration of v2.1.0 Cloudflare ciphertext and ownership,
+Domeneshop response loss and credential rotation, foreign-record protection,
+enterprise request preconditions, and discovery and DDNS behavior. Review
+regressions exercise per-record restart recovery, changing desired records
+while readback is pending, missing keyrings, recovery of unchanged owned
+records, per-account isolation, provider TTLs and resolver checks. Use the
+management browser test for the multi-account dashboard. Set
+`MANAGEMENT_BROWSER=firefox` to run the same flow in Firefox and
+`MANAGEMENT_SCREENSHOTS` to capture the application from synthetic fixtures.
+
+Run `PMR_TEST_ENGINE=podman ./scripts/upgrade-recovery-test.sh v2.1.0` or
+use Docker to exercise the actual v2.1.0 binary, migration, candidate
+restart, version refusal, offline backup and restored rollback. The
+provider adapters are fixture-tested. Credentials and writes to real DNS
+accounts are outside this validation.

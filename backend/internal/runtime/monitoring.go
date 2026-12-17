@@ -11,6 +11,7 @@ import (
 // MonitoringInput contains cached facts and the authorization names that must
 // be rechecked before probing a persisted manually selected destination.
 type MonitoringInput struct {
+	Authoritative      bool
 	Servers            []models.MinecraftServer
 	Routes             []router.Route
 	AuthorizationHosts map[string]string
@@ -73,10 +74,11 @@ func (r *RefreshTask) MonitoringSnapshot(ctx context.Context) (MonitoringInput, 
 			}
 		}
 	}
-	if r.DiscoveryReport().State == "failed" {
+	report := r.DiscoveryReport()
+	if report.State == "failed" {
 		for i := range servers {
 			servers[i].Stale = true
 		}
 	}
-	return MonitoringInput{Servers: servers, Routes: routes, AuthorizationHosts: hosts}, nil
+	return MonitoringInput{Authoritative: report.State == "complete" && report.Authoritative, Servers: servers, Routes: routes, AuthorizationHosts: hosts}, nil
 }

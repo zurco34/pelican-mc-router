@@ -1,49 +1,154 @@
 {{define "dns"}}
 <div class="title-row"><h1>DNS management</h1></div>
-<p class="freshness">Synchronization {{label .DNS.State}} · Last check {{template "time" .DNS.CheckedAt}}</p>
-{{if not .DNS.Available}}<p class="notice">Configure the credential keyring and Cloudflare network policy to enable managed DNS.</p>{{end}}
-<section class="card management-section">
+{{if not .DNS.Available}}<p class="notice">Configure the credential keyring and DNS provider network policy to enable managed DNS.</p>{{end}}
+<section class="card management-section dns-card" id="dns-connections" data-operator="{{.CanConfigure}}">
+  <h2>Provider connections</h2>
+  <div class="dns-table">
+    <table>
+      <thead><tr><th scope="col">Account</th><th scope="col">Provider</th><th scope="col">Status</th><th scope="col">Last successful contact</th>{{if .CanConfigure}}<th scope="col">Actions</th>{{end}}</tr></thead>
+      <tbody id="dns-accounts"><tr><td colspan="{{if .CanConfigure}}5{{else}}4{{end}}">Loading connections…</td></tr></tbody>
+    </table>
+  </div>
+  {{if .CanConfigure}}
+  <details id="dns-account-editor">
+    <summary>Add provider connection</summary>
+    <form id="dns-account-form" autocomplete="off">
+      <fieldset {{if not .DNS.Available}}disabled{{end}}>
+        <legend>Provider account</legend>
+        <div class="management-grid">
+          <label>Account label <input name="label" maxlength="80" required></label>
+          <label>DNS provider <select name="provider" required></select></label>
+          <label data-dns-field="token"><span>API token</span> <input name="token" type="password" data-credential disabled maxlength="4096" autocomplete="new-password" spellcheck="false"></label>
+          <label data-dns-field="secret" hidden><span>API secret</span> <input name="secret" type="password" data-credential disabled maxlength="512" autocomplete="new-password"></label>
+          <label data-dns-field="account" hidden><span>API account</span> <input name="account" type="password" data-credential disabled maxlength="254" autocomplete="new-password"></label>
+          <label data-dns-field="client_ip" hidden>Allowlisted client IP <input name="client_ip" type="password" maxlength="45" data-credential disabled autocomplete="new-password"></label>
+          <label data-dns-field="session" hidden>AWS session token <input name="session" type="password" maxlength="3000" data-credential disabled autocomplete="new-password"></label>
+          <label><input name="enabled" type="checkbox" checked> Enable this account</label>
+        </div>
+        <p id="dns-provider-limit" class="notice" hidden></p>
+        <div class="toolbar">
+          <button type="button" id="dns-account-test">Test connection</button>
+          <button type="submit" class="primary">Save account</button>
+          <button type="button" id="dns-account-reset">Clear</button>
+        </div>
+      </fieldset>
+    </form>
+  </details>
+  {{end}}
+  <p id="dns-accounts-feedback" role="status"></p>
+  <details>
+    <summary>DNS provider network requirements</summary>
+    <p>Authorize the provider hostnames and their required network ranges in the deployment DNS policy. Keep TLS verification enabled.</p>
+    <ul id="dns-provider-hosts"></ul>
+  </details>
+</section>
+<section class="card management-section dns-card">
+  <h2>Domains</h2>
+  <label class="dns-scope-label">Managed domain <select id="dns-scope"></select></label>
+  <p class="freshness" id="dns-scope-state" aria-live="polite">Synchronization {{label .DNS.State}} · Last check {{template "time" .DNS.CheckedAt}}</p>
+  {{if .CanConfigure}}
+  <div class="toolbar">
+    <button type="button" id="dns-new-scope">Authorize a domain</button>
+    <button type="button" id="dns-delete-scope" disabled>Remove domain</button>
+  </div>
+  <form id="dns-form" data-revision="{{.DNS.Revision}}" autocomplete="off">
+    <textarea id="dns-document" hidden readonly>{{json .DNS}}</textarea>
+    <fieldset {{if not .DNS.Available}}disabled{{end}}>
+      <legend>Domain configuration</legend>
+      <div class="management-grid">
+        <label>Provider account <select name="account"></select></label>
+        <label>Available zones <select id="dns-zones"><option value="">Test the connection to list zones</option></select></label>
+        <label>Zone ID <input name="zone_id" value="{{.DNS.ZoneID}}" maxlength="253"></label>
+        <label>Zone name <input name="zone_name" value="{{.DNS.ZoneName}}" maxlength="253" placeholder="example.net"></label>
+      </div>
+      <details id="dns-legacy-credential" {{if not .DNS.CredentialConfigured}}open{{end}}>
+        <summary>Default account credentials</summary>
+        <label>DNS provider <select name="provider"></select></label>
+        <label>API token <input name="token" type="password" data-credential disabled maxlength="4096" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
+        <label id="dns-legacy-secret" hidden>API secret <input name="secret" type="password" data-credential disabled maxlength="512" autocomplete="new-password"></label>
+      </details>
+      <div class="toolbar">
+        <button type="button" id="dns-test">Test connection and list zones</button>
+        <label><input name="enabled" type="checkbox" {{if .DNS.Enabled}}checked{{end}}> Enable managed DNS synchronization</label>
+      </div>
+      <details id="dns-automation">
+        <summary>Minecraft DNS automation</summary>
+        <div class="management-grid">
+          <label><input name="default_domain" type="checkbox"> Open this domain by default</label>
+          <label>Public ingress mode <select name="ingress_mode">
+            <option value="">Manual records only</option>
+            <option value="static">Fixed public addresses</option>
+            <option value="cname">CNAME to an existing hostname</option>
+            <option value="wildcard">Existing wildcard DNS</option>
+            <option value="dynamic">Public address from deployment file</option>
+          </select></label>
+          <label data-ingress="static">Public IPv4 address <input name="ipv4" maxlength="45"></label>
+          <label data-ingress="static">Public IPv6 address <input name="ipv6" maxlength="45"></label>
+          <label data-ingress="static cname wildcard dynamic">Public target hostname <input name="ingress_target" maxlength="253"></label>
+          <label data-ingress="static cname wildcard dynamic">Public Minecraft port <input name="public_port" type="number" min="1" max="65535" value="25565"></label>
+          <label data-ingress="static cname wildcard dynamic">Generated record TTL <input name="ingress_ttl" type="number" min="1" max="604800" value="600"></label>
+          <label data-ingress="static cname wildcard dynamic">Only these server IDs <input name="only_servers" placeholder="Comma-separated server IDs"></label>
+          <label data-ingress="static cname wildcard dynamic">Exclude these server IDs <input name="excluded_servers" placeholder="Comma-separated server IDs"></label>
+        </div>
+        <p class="muted">Uses configured Minecraft route names in this zone. Enter the public proxy address and port. Fixed and dynamic modes publish A or AAAA records. Wildcard mode uses existing address records and can publish SRV records.</p>
+      </details>
+      <h3>Desired records</h3>
+      <label>Maximum desired records in this zone <input name="record_limit" type="number" min="1" max="256" required value="64"></label>
+      <div id="dns-records"></div>
+      <button type="button" id="dns-add">Add record</button>
+      <div class="toolbar">
+        <button type="submit" class="primary">Preview records</button>
+        <button type="button" id="dns-save" disabled>Save configuration</button>
+        <button type="button" id="dns-sync" {{if not .DNS.Enabled}}disabled{{end}}>Synchronize saved records</button>
+      </div>
+    </fieldset>
+    <p id="dns-feedback" role="status"></p>
+  </form>
+  <template id="dns-row-template">
+    <fieldset class="dns-record">
+      <legend>DNS record</legend>
+      <div class="management-grid">
+        <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option><option>SRV</option></select></label>
+        <label>Record name <input name="name" required maxlength="253"></label>
+        <label>Address or target <input name="content" required maxlength="253"></label>
+        <label>TTL, seconds <input name="ttl" type="number" min="1" max="604800" required value="300"></label>
+        <label data-srv hidden>Port <input name="port" type="number" min="1" max="65535" value="25565"></label>
+        <label data-srv hidden>Priority <input name="priority" type="number" min="0" max="65535" value="0"></label>
+        <label data-srv hidden>Weight <input name="weight" type="number" min="0" max="65535" value="0"></label>
+      </div>
+      <button type="button" data-dns-remove>Remove record</button>
+    </fieldset>
+  </template>
+  <ul id="dns-preview" hidden aria-label="DNS change preview"></ul>
+  {{end}}
+</section>
+<section class="card management-section dns-card">
+  <h2>DNS records</h2>
+  <div class="toolbar">
+    <button type="button" id="dns-read" disabled>Read records from provider</button>
+    <label>Search records <input id="dns-search" type="search"></label>
+    <label>Record type <select id="dns-record-type"><option value="">All types</option><option>A</option><option>AAAA</option><option>CNAME</option><option>SRV</option></select></label>
+    <label>Management status <select id="dns-record-status"><option value="">All statuses</option><option value="managed">Managed</option><option value="external">External</option><option value="unmanaged">Unmanaged</option><option value="missing">Missing</option><option value="conflict">Conflict</option><option value="pending_cleanup">Pending cleanup</option><option value="drift">Drift</option><option value="uncertain">Uncertain</option><option value="verification_pending">Verification pending</option></select></label>
+  </div>
+  <p id="dns-record-feedback" role="status">Select a configured domain to compare provider records with desired configuration.</p>
+  <div class="dns-table">
+    <table id="dns-live" hidden>
+      <thead><tr><th scope="col">Hostname</th><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">TTL</th><th scope="col">Provider</th><th scope="col">Minecraft server</th><th scope="col">Status</th>{{if .CanConfigure}}<th scope="col">Recovery</th>{{end}}</tr></thead>
+      <tbody id="dns-live-records"></tbody>
+    </table>
+  </div>
+</section>
 {{if .CanConfigure}}
-<form id="dns-form" data-revision="{{.DNS.Revision}}" autocomplete="off">
-  <textarea id="dns-document" hidden readonly>{{json .DNS.Records}}</textarea>
-  <fieldset {{if not .DNS.Available}}disabled{{end}}>
-    <legend>Cloudflare configuration</legend>
-    <label>Enable automatic synchronization <input name="enabled" type="checkbox" {{if .DNS.Enabled}}checked{{end}}></label>
-    <label>New Cloudflare API token <input name="token" type="password" data-credential disabled maxlength="4096" autocomplete="new-password" placeholder="Leave blank to keep the saved token"></label>
-    <label>Available zones <select id="dns-zones"><option value="">Test the connection to list zones</option></select></label>
-    <label>Zone ID <input name="zone_id" value="{{.DNS.ZoneID}}" maxlength="32"></label>
-    <label>Zone name <input name="zone_name" value="{{.DNS.ZoneName}}" maxlength="253" placeholder="example.net"></label>
-    <button type="button" id="dns-test">Test Cloudflare connection</button>
-    <h2>Desired records</h2>
-    <div id="dns-records"></div>
-    <button type="button" id="dns-add">Add record</button>
-    <div class="toolbar">
-      <button type="submit" class="primary">Preview records</button>
-      <button type="button" id="dns-save" disabled>Save configuration</button>
-      <button type="button" id="dns-sync" {{if not .DNS.Enabled}}disabled{{end}}>Synchronize saved records</button>
-    </div>
-  </fieldset>
-  <p id="dns-feedback" role="status"></p>
-</form>
-<template id="dns-row-template">
-  <fieldset class="dns-record">
-    <legend>DNS record</legend>
-    <div class="management-grid">
-      <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option><option>SRV</option></select></label>
-      <label>Record name <input name="name" required maxlength="253"></label>
-      <label>Address or target <input name="content" required maxlength="253"></label>
-      <label>TTL, seconds <input name="ttl" type="number" min="1" max="86400" required value="300"></label>
-      <label data-srv hidden>Port <input name="port" type="number" min="1" max="65535" value="25565"></label>
-      <label data-srv hidden>Priority <input name="priority" type="number" min="0" max="65535" value="0"></label>
-      <label data-srv hidden>Weight <input name="weight" type="number" min="0" max="65535" value="0"></label>
-    </div>
-    <button type="button" data-dns-remove>Remove record</button>
-  </fieldset>
-</template>
-<ul id="dns-preview" hidden aria-label="DNS change preview"></ul>
-{{else}}
-<dl><dt>Zone</dt><dd>{{or .DNS.ZoneName "Unconfigured"}}</dd><dt>Synchronization</dt><dd>{{if .DNS.Enabled}}Enabled{{else}}Disabled{{end}}</dd></dl>
-<p>Desired records: {{len .DNS.Records}}</p>
+<section class="card management-section dns-card">
+  <h2>DNS resolution</h2>
+  <p class="muted">Checks the saved desired records through this controller’s resolver. Cached answers and CNAME chains can differ from provider API readback.</p>
+  <button type="button" id="dns-resolve" disabled>Check DNS resolution</button>
+  <p id="dns-resolve-feedback" role="status"></p>
+  <ul id="dns-resolve-results"></ul>
+</section>
 {{end}}
+<section class="card management-section dns-card">
+  <h2>DNS activity</h2>
+  <ul id="dns-activity"><li>Loading recent activity…</li></ul>
 </section>
 {{end}}

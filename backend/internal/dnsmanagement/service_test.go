@@ -94,11 +94,11 @@ func TestCloudflareOwnershipPreviewDriftAndCleanup(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(data))), Header: http.Header{}}, nil
 		}), nil
 	})
-	service := New(db, vault, provider)
+	service := New(db, vault, map[string]ProviderFactory{Cloudflare: provider})
 	if err := service.Reconcile(ctx); err != nil || writes != 0 {
 		t.Fatal("disabled DNS wrote to provider", err)
 	}
-	change := Change{Document: Document{Enabled: true, ZoneName: "example.test", ZoneID: zone, Records: []Record{{Name: "foreign.example.test", Type: "A", Content: "192.0.2.20", TTL: 300}}}, Token: testKey}
+	change := Change{Document: Document{Enabled: true, ZoneName: "example.test", ZoneID: zone, Records: []Record{{Name: "foreign.example.test", Type: "A", Content: "192.0.2.20", TTL: 300}}}, Credential: Credential{Token: testKey}}
 	output, err := service.Change(ctx, change, true)
 	if err != nil || !output.Conflict || writes != 0 {
 		t.Fatal("preview did not detect foreign record", err)

@@ -29,7 +29,7 @@
   return value;
  };
  async function request(path, method, body) {
-  const response = await fetch(path, {method,headers:headers(),mode:"same-origin",redirect:"error",body:body === undefined ? undefined : JSON.stringify(body)});
+  const response = await fetch(path, {method,headers:headers(),mode:"same-origin", referrerPolicy:"same-origin",redirect:"error",body:body === undefined ? undefined : JSON.stringify(body)});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Request failed. Reload to inspect the current state.");
   return data;

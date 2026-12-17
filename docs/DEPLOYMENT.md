@@ -779,3 +779,14 @@ network layouts use the existing deployment instructions. Browser credential
 fields require a secure context, including when a reverse proxy terminates TLS.
 Command-line API clients are responsible for protecting their transport.
 [Secure contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts)
+
+
+## Multi-provider DNS candidate
+
+See [DNS management](DNS-MANAGEMENT.md) to provision the provider credentials,
+authorize outbound hostnames and attach zones. The optional public address
+file uses a read-only mount through a local Compose override. Upgrading
+from v2.1.0 carries forward Cloudflare ownership through migration 0019.
+Migration 0020 adds record-level recovery and DNS activity.
+Use the prior database backup and image together for rollback.
+[Candidate upgrade and rollback](releases/v2.2.0.md)

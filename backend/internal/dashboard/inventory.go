@@ -23,6 +23,7 @@ type InventoryView struct {
 type PanelChoice struct{ ID, Name string }
 
 type ServerView struct {
+	DNSStatus    string    `json:"-"`
 	PanelID      string    `json:"panel_id,omitempty"`
 	PanelName    string    `json:"panel_name,omitempty"`
 	Stale        bool      `json:"stale"`

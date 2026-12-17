@@ -75,6 +75,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("management.panel_dns_suffixes", "")
 	v.SetDefault("dns_automation.cidrs", "")
 	v.SetDefault("dns_automation.dns_suffixes", "")
+	v.SetDefault("dns_automation.public_ip_file", "")
 	v.SetDefault("notifications.cidrs", "")
 	v.SetDefault("notifications.dns_suffixes", "")
 	v.SetDefault("monitoring.retention_days", 30)

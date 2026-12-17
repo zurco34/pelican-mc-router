@@ -126,8 +126,16 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps --only-shell chromium
           python -m playwright install --with-deps firefox
+          npm install --prefix "$RUNNER_TEMP/pmr-axe" --ignore-scripts --no-audit --no-fund axe-core@4.11.1
       - name: Verify management in Chromium and Firefox
         working-directory: backend
         env:
           DASHBOARD_FIREFOX: '1'
+          DASHBOARD_AXE: ${{ runner.temp }}/pmr-axe/node_modules/axe-core/axe.min.js
         run: go test -tags=browser -count=1 -run '^Test(Dashboard|ManagedServers|Diagnostics|Management)Browser$' ./internal/http
+      - name: Verify the complete management workflow in Firefox
+        working-directory: backend
+        env:
+          MANAGEMENT_BROWSER: firefox
+          DASHBOARD_AXE: ${{ runner.temp }}/pmr-axe/node_modules/axe-core/axe.min.js
+        run: go test -tags=browser -count=1 -run '^TestManagementBrowser$' ./internal/http

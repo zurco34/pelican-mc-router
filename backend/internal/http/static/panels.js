@@ -72,7 +72,7 @@
     message.textContent = action === "test" ? "Checking panel permissions…" : "Saving panel and reconciling routes…";
     try {
       const response = await fetch("/api/v1/panels" + suffix, {
-        method, mode: "same-origin", redirect: "error",
+        method, mode: "same-origin", referrerPolicy: "same-origin", redirect: "error",
         headers: {"Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1"},
         body: JSON.stringify(data)
       });

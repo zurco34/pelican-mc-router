@@ -30,6 +30,8 @@ and deployment authority. Imported configuration cannot expand network access.
 | Secrets | `PELICAN_MC_ROUTER_SECRETS_HOST_DIR`, `...SECRETS_BOOTSTRAP_TOKEN_NAME` | Host directory mounted read-only; owner-only files, names without paths. |
 | Panel authority | `PELICAN_MC_ROUTER_MANAGEMENT_PANEL_CIDRS`, `...PANEL_DNS_SUFFIXES` | Browser panel changes/tests and policy-managed discovery; DNS needs both an allowed suffix and all permitted answers. |
 | Manual destinations | `PELICAN_MC_ROUTER_ROUTER_MANUAL_CIDRS`, `...MANUAL_DNS_SUFFIXES` | Independent destinations, overrides and node-specific fallbacks. Empty CIDRs deny arbitrary destinations. |
+| DNS provider authority | `PELICAN_MC_ROUTER_DNS_AUTOMATION_CIDRS`, `...DNS_SUFFIXES` | Fixed DNS provider and OAuth endpoints. Empty CIDRs deny provider traffic. |
+| Dynamic public ingress | `PELICAN_MC_ROUTER_DNS_AUTOMATION_PUBLIC_IP_FILE` | Optional absolute path to a read-only file containing one public IPv4 address, one public IPv6 address or both. A zone must individually opt in to dynamic ingress. |
 | Probe authority | `PELICAN_MC_ROUTER_MONITORING_CIDRS`, `...MONITORING_DNS_SUFFIXES` | Separate TCP/Java monitoring permission, including automatic servers. |
 | Wildcard default | `PELICAN_MC_ROUTER_DISCOVERY_WILDCARD_BACKEND_HOST` | Routable fallback for Pelican `0.0.0.0` / `::` allocations. |
 | Backend | YAML `router.backend`, `mcrouter.api_url`, `infrared.*` | One active backend; Compose selects mc-router. Backend switching remains deployment-managed. |

@@ -119,12 +119,28 @@ func TestManagementBrowser(t *testing.T) {
 		return webhook.Client().Transport, nil
 	})
 
-	fakeDNS := &browserDNSProvider{}
-	dns := dnsmanagement.New(db, vault, func(_ context.Context, key string) (dnsmanagement.Provider, error) {
-		if key != "synthetic-cloudflare-token" {
-			return nil, dnsmanagement.ErrUnavailable
-		}
-		return fakeDNS, nil
+	fakeDNS := &browserDNSProvider{zone: dnsmanagement.Zone{ID: strings.Repeat("a", 32), Name: "example.test"}, id: strings.Repeat("b", 32)}
+	registrar := &browserDNSProvider{zone: dnsmanagement.Zone{ID: "registrar.test", Name: "registrar.test"}, id: "fixture-record-id"}
+	dome := &browserDNSProvider{zone: dnsmanagement.Zone{ID: "3102", Name: "dome.test"}, id: "5402"}
+	dns := dnsmanagement.New(db, vault, map[string]dnsmanagement.ProviderFactory{
+		dnsmanagement.Cloudflare: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
+			if c.Token != "synthetic-cloudflare-token" {
+				return nil, dnsmanagement.ErrUnavailable
+			}
+			return fakeDNS, nil
+		},
+		dnsmanagement.GoDaddy: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
+			if c.Token != "synthetic-registrar-token" {
+				return nil, dnsmanagement.ErrUnavailable
+			}
+			return registrar, nil
+		},
+		dnsmanagement.Domeneshop: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
+			if c.Token != "synthetic-domeneshop-token" || (c.Secret != "synthetic-domeneshop-secret" && c.Secret != "synthetic-rotated-secret") {
+				return nil, dnsmanagement.ErrUnavailable
+			}
+			return dome, nil
+		},
 	})
 
 	publisher := publicstatus.New(db, func(_ context.Context, entries []publicstatus.Entry) ([]publicstatus.Observation, error) {
@@ -146,7 +162,7 @@ func TestManagementBrowser(t *testing.T) {
 		if role == "viewer" {
 			auth.operatorErr = dashboardauth.ErrForbidden
 		}
-		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.0.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithPublicStatus(publisher).WithPanels(refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
+		server := NewServer(manager, setupService, tracker, http.NotFoundHandler()).WithConfiguration(configuration, controller, DeploymentInfo{Backend: "infrared", BrowserCredentials: true, ManualCIDRs: "192.0.2.0/24", PanelCIDRs: "Loopback fixture only"}).WithManagementAuthorization(auth).WithDashboardAuthorization(auth).WithDashboardActions(refresh).WithDashboard(dashboard.NewService(setupService, tracker, buildinfo.Info{Version: "2.2.0-fixture", Revision: "browser-fixture"})).WithDiscovery(refresh).WithManagedServers(servers, refresh).WithNotifications(alerts).WithDNS(dns).WithPublicStatus(publisher).WithPanels(refresh).WithOperationalHistory(history).WithActionHistory(actions).WithActionHistoryReader(actions)
 		if role == "bootstrap" {
 			bootstrapAuth, err := bootstrap.New(browserBootstrapReader{}, "fixture")
 			if err != nil {
@@ -196,28 +212,30 @@ func TestManagementBrowser(t *testing.T) {
 }
 
 type browserDNSProvider struct {
+	zone    dnsmanagement.Zone
+	id      string
 	mu      sync.Mutex
 	records []dnsmanagement.Record
 }
 
 func (d *browserDNSProvider) Zones(context.Context) ([]dnsmanagement.Zone, error) {
-	return []dnsmanagement.Zone{{ID: strings.Repeat("a", 32), Name: "example.test"}}, nil
+	return []dnsmanagement.Zone{d.zone}, nil
 }
-func (d *browserDNSProvider) Records(context.Context, string) ([]dnsmanagement.Record, error) {
+func (d *browserDNSProvider) Records(context.Context, dnsmanagement.Zone) ([]dnsmanagement.Record, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]dnsmanagement.Record{}, d.records...), nil
 }
-func (d *browserDNSProvider) Create(_ context.Context, _ string, r dnsmanagement.Record) (dnsmanagement.Record, error) {
+func (d *browserDNSProvider) Create(_ context.Context, _ dnsmanagement.Zone, r dnsmanagement.Record) (dnsmanagement.Record, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	r.ID = strings.Repeat("b", 32)
+	r.ID = d.id
 	d.records = append(d.records, r)
 	return r, nil
 }
-func (*browserDNSProvider) Update(context.Context, string, string, dnsmanagement.Record) error {
+func (*browserDNSProvider) Update(context.Context, dnsmanagement.Zone, dnsmanagement.Record, dnsmanagement.Record) error {
 	return errors.New("unexpected fixture update")
 }
-func (*browserDNSProvider) Delete(context.Context, string, string) error {
+func (*browserDNSProvider) Delete(context.Context, dnsmanagement.Zone, dnsmanagement.Record) error {
 	return errors.New("unexpected fixture delete")
 }

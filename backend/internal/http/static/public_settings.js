@@ -51,7 +51,7 @@
     feedback.textContent = "Saving publication settings…";
     try {
       const response = await fetch("/api/v1/public-status", {
-        method:"PUT", mode:"same-origin", redirect:"error",
+        method:"PUT", mode:"same-origin", referrerPolicy:"same-origin", redirect:"error",
         headers:{"Content-Type":"application/json","X-Pelican-MC-Router-CSRF":"1"},
         body:JSON.stringify(payload)
       });

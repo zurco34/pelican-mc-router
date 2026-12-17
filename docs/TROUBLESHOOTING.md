@@ -35,3 +35,17 @@ Backup/restore instructions and the tested v1.1.0 upgrade path are in
 [deployment](DEPLOYMENT.md), [release notes](releases/v2.0.0.md) and
 [hardening evidence](HARDENING.md). Stop before recovery, retain the original
 main/WAL/SHM set, and restore the verified standalone snapshot to a fresh location.
+
+
+## DNS accounts and synchronization
+
+A denied provider connection usually means the provider or OAuth hostname
+was omitted from the egress policy, credentials lack zone read access, or
+the zone uses another authoritative DNS provider. Use **Test connection**
+and verify the account's permissions against the provider matrix.
+
+When **Verification pending** persists, inspect DNS activity and read the
+records from the provider. Check any disputed record in the provider
+console. Review a fresh preview before resuming writes. A matching value
+alone gives the router no ownership of a record used by a separate DDNS
+client. [Ownership and recovery](DNS-MANAGEMENT.md#ownership-drift-and-interrupted-operations)

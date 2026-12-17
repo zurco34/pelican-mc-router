@@ -103,7 +103,7 @@
             <td data-label="Routing" data-sort-value="{{.RoutingState}}">
               <div>{{template "state" .RoutingState}}
                 {{if and .Suspended .IsExcluded}}{{template "state" "excluded"}}{{end}}
-              </div>
+              </div>{{if .DNSStatus}}<small class="muted"><a href="/dashboard/dns">DNS zone {{.DNSStatus}}</a></small>{{end}}
             </td>
           </tr>
         {{end}}
@@ -163,7 +163,7 @@
     <dl>
       <dt>Backend host</dt><dd>{{template "copy" .BackendIP}}</dd>
       <dt>Backend port</dt><dd>{{template "copy" .BackendPort}}</dd>
-      <dt>Primary domain</dt><dd>{{if .Domain}}{{template "copy" .Domain}}{{else}}—{{end}}</dd>
+      <dt>Primary domain</dt><dd>{{if .Domain}}{{template "copy" .Domain}}{{else}}—{{end}}</dd>{{if .DNSStatus}}<dt>Last DNS zone synchronization</dt><dd><a href="/dashboard/dns">{{.DNSStatus}}</a></dd>{{end}}
       <dt>Aliases</dt><dd>{{range .Aliases}}<div>{{template "copy" .}}</div>{{else}}{{if .Domain}}None{{else}}—{{end}}{{end}}</dd>
       <dt>Excluded by policy</dt><dd>{{yesNo .Excluded}}</dd>
     </dl>

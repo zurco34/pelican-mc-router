@@ -15,39 +15,6 @@ import (
 
 const cloudflareEndpoint = "https://api.cloudflare.com/client/v4"
 
-type Provider interface {
-	Zones(context.Context) ([]Zone, error)
-	Records(context.Context, string) ([]Record, error)
-	Create(context.Context, string, Record) (Record, error)
-	Update(context.Context, string, string, Record) error
-	Delete(context.Context, string, string) error
-}
-
-type ProviderFactory func(context.Context, string) (Provider, error)
-
-type Zone struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type Record struct {
-	ID      string `json:"id,omitempty"`
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	Content string `json:"content,omitempty"`
-	TTL     int    `json:"ttl"`
-	Proxied *bool  `json:"proxied,omitempty"`
-	Comment string `json:"comment,omitempty"`
-	Data    *SRV   `json:"data,omitempty"`
-}
-
-type SRV struct {
-	Priority uint16 `json:"priority"`
-	Weight   uint16 `json:"weight"`
-	Port     uint16 `json:"port"`
-	Target   string `json:"target"`
-}
-
 type cloudflare struct {
 	client *http.Client
 	secret string
@@ -61,12 +28,12 @@ func CloudflareFactory(policy pelican.TransportFactory) ProviderFactory {
 	if policy == nil {
 		return nil
 	}
-	return func(ctx context.Context, secret string) (Provider, error) {
+	return func(ctx context.Context, credential Credential) (Provider, error) {
 		transport, err := policy(ctx, cloudflareEndpoint)
 		if err != nil {
 			return nil, ErrUnavailable
 		}
-		return &cloudflare{secret: secret, client: &http.Client{
+		return &cloudflare{secret: credential.Token, client: &http.Client{
 			Transport: transport, Timeout: 10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}}, nil
@@ -149,17 +116,17 @@ func list[T any](ctx context.Context, c *cloudflare, path string) ([]T, error) {
 }
 
 func (c *cloudflare) Zones(ctx context.Context) ([]Zone, error) { return list[Zone](ctx, c, "/zones") }
-func (c *cloudflare) Records(ctx context.Context, zone string) ([]Record, error) {
-	if !providerID(zone) {
+func (c *cloudflare) Records(ctx context.Context, zone Zone) ([]Record, error) {
+	if !providerID(zone.ID) {
 		return nil, ErrInvalid
 	}
-	return list[Record](ctx, c, "/zones/"+zone+"/dns_records")
+	return list[Record](ctx, c, "/zones/"+zone.ID+"/dns_records")
 }
-func (c *cloudflare) Create(ctx context.Context, zone string, record Record) (Record, error) {
-	if !providerID(zone) {
+func (c *cloudflare) Create(ctx context.Context, zone Zone, record Record) (Record, error) {
+	if !providerID(zone.ID) {
 		return Record{}, ErrInvalid
 	}
-	env, err := c.request(ctx, http.MethodPost, "/zones/"+zone+"/dns_records", &record)
+	env, err := c.request(ctx, http.MethodPost, "/zones/"+zone.ID+"/dns_records", &record)
 	if err != nil {
 		return Record{}, err
 	}
@@ -169,17 +136,17 @@ func (c *cloudflare) Create(ctx context.Context, zone string, record Record) (Re
 	}
 	return result, nil
 }
-func (c *cloudflare) Update(ctx context.Context, zone, id string, record Record) error {
-	if !providerID(zone) || !providerID(id) {
+func (c *cloudflare) Update(ctx context.Context, zone Zone, before, record Record) error {
+	if !providerID(zone.ID) || !providerID(before.ID) {
 		return ErrInvalid
 	}
-	_, err := c.request(ctx, http.MethodPatch, "/zones/"+zone+"/dns_records/"+id, &record)
+	_, err := c.request(ctx, http.MethodPatch, "/zones/"+zone.ID+"/dns_records/"+before.ID, &record)
 	return err
 }
-func (c *cloudflare) Delete(ctx context.Context, zone, id string) error {
-	if !providerID(zone) || !providerID(id) {
+func (c *cloudflare) Delete(ctx context.Context, zone Zone, before Record) error {
+	if !providerID(zone.ID) || !providerID(before.ID) {
 		return ErrInvalid
 	}
-	_, err := c.request(ctx, http.MethodDelete, "/zones/"+zone+"/dns_records/"+id, nil)
+	_, err := c.request(ctx, http.MethodDelete, "/zones/"+zone.ID+"/dns_records/"+before.ID, nil)
 	return err
 }

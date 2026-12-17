@@ -258,15 +258,16 @@ func Run(ctx context.Context) error {
 		apiServer.WithBootstrapAuthorization(authorizer)
 	}
 	apiServer.WithNotifications(alerts)
-	var cloudflareTransport pelican.TransportFactory
+	var dnsTransport pelican.TransportFactory
 	if cfg.DNSAutomation.CIDRs != "" {
 		policy, err := router.NewDestinationPolicy(cfg.DNSAutomation.CIDRs, cfg.DNSAutomation.DNSSuffixes)
 		if err != nil {
 			return fmt.Errorf("configure DNS provider network policy: %w", err)
 		}
-		cloudflareTransport = pelican.PinnedTransport(policy)
+		dnsTransport = pelican.PinnedTransport(policy)
 	}
-	dnsService := dnsmanagement.New(db, vault, dnsmanagement.CloudflareFactory(cloudflareTransport))
+	dnsService := dnsmanagement.New(db, vault, dnsmanagement.Factories(dnsTransport)).
+		WithAutomation(dnsRouteSource(refresher), dnsAddressFile(cfg.DNSAutomation.PublicIPFile))
 	apiServer.WithDNS(dnsService)
 	publicPage := publicstatus.New(db, publicStatusSource(refresher, monitor))
 	apiServer.WithPublicStatus(publicPage)

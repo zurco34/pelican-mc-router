@@ -20,3 +20,10 @@ only its exact path at public ingress.
 
 Review the [threat model](docs/THREAT-MODEL.md) for control boundaries and known
 risks. See [deployment](docs/DEPLOYMENT.md) for key rotation and recovery.
+
+
+DNS provider security boundaries and ownership limits are documented in
+[DNS management](docs/DNS-MANAGEMENT.md#ownership-drift-and-interrupted-operations)
+and the [threat model](docs/THREAT-MODEL.md#notifications-dns-and-public-status).
+Keep DNS tokens narrowly scoped and prefer read-only permissions for
+providers that expose read-only integration.

@@ -412,3 +412,23 @@ version 2.0.0 retains `/api/v1` and export schema 1, with SQLite migrations thro
 on both supported architectures, registry digest/metadata verification and
 immutable annotated tags. [ADR-0015](adr/ADR-0015-source-bound-release-promotion.md)
 defines the approval boundary; [RELEASING](RELEASING.md) defines operations.
+
+
+## DNS provider accounts and ownership
+
+The DNS service consumes provider adapters with zone discovery, listing and
+individual record operations. Accounts own encrypted credentials and rate
+limits. SQLite scopes authorize specific zones and persist the desired
+document and record ownership separately. Migration 0019 creates the
+default scope from the v2.1.0 singleton without calling the provider.
+Migration 0020 persists DNS submissions before contacting providers and adds
+record-level audit fields. The worker verifies each operation independently.
+A per-account lock protects network operations and revisions. Cross-zone
+authorization and capacity checks run under a short settings lock. Up to four
+accounts can reconcile concurrently.
+
+The routing service exposes cached public route names to the DNS worker.
+DNS automation requires an authoritative snapshot and uses independently
+configured public ingress. Routes stay under the existing runtime and
+backend adapters. DNS synchronization has its own schedule, deadline and
+audit history. See [DNS provider capabilities and limitations](DNS-MANAGEMENT.md).

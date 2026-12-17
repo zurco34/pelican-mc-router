@@ -20,7 +20,7 @@
   for (const b of table.querySelectorAll("[data-diagnose]")) b.disabled = true;
   feedback.textContent = "Testing connection from the control-plane network…";
   try {
-   const response = await fetch("/api/v1/servers/" + encodeURIComponent(button.dataset.diagnose) + "/diagnostics", {method:"POST",mode:"same-origin",redirect:"error",headers:{"X-Pelican-MC-Router-CSRF":"1"}});
+   const response = await fetch("/api/v1/servers/" + encodeURIComponent(button.dataset.diagnose) + "/diagnostics", {method:"POST",mode:"same-origin",referrerPolicy:"same-origin",redirect:"error",headers:{"X-Pelican-MC-Router-CSRF":"1"}});
    if (response.ok) {location.reload();return;}
    const data = await response.json();feedback.textContent = data.error || "Could not complete diagnostics.";
   } catch {feedback.textContent = "Could not confirm the test. Reload cached results.";}

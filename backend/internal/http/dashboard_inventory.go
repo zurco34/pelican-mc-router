@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	goruntime "runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -77,6 +79,9 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 		model.GoVersion = goruntime.Version()
 		model.CanConfigure = s.configuration != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil && (s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		status := http.StatusOK
+		if page == "servers" || page == "details" {
+			s.dnsInventory(ctx, &model.Inventory)
+		}
 		if page == "servers" || page == "details" || page == "discovery" {
 			model.ManageServers = s.managedServers != nil && s.managementAuth.AuthorizeOperator(ctx, r) == nil &&
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
@@ -186,5 +191,31 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 			}
 		}
 		renderDashboard(w, status, model)
+	}
+}
+
+func (s *Server) dnsInventory(ctx context.Context, inventory *dashboard.InventoryView) {
+	if s.dnsManagement == nil {
+		return
+	}
+	scopes, err := s.dnsManagement.Scopes(ctx)
+	if err != nil {
+		return
+	}
+	for i := range inventory.Servers {
+		server := &inventory.Servers[i]
+		for _, scope := range scopes {
+			a := scope.Automation
+			if a == nil || !scope.Enabled || slices.Contains(a.ExcludedServers, server.UUID) ||
+				len(a.OnlyServers) > 0 && !slices.Contains(a.OnlyServers, server.UUID) {
+				continue
+			}
+			for _, host := range append([]string{server.Domain}, server.Aliases...) {
+				if host == scope.ZoneName || strings.HasSuffix(host, "."+scope.ZoneName) {
+					server.DNSStatus = strings.ReplaceAll(scope.State, "_", " ")
+					break
+				}
+			}
+		}
 	}
 }
