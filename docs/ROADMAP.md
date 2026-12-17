@@ -10,7 +10,7 @@ The v1.5.0 milestone is approved and merged through [PR #127](https://github.com
 The v1.6.0 milestone is approved and merged through [PR #128](https://github.com/zurco34/pelican-mc-router/pull/128).
 The v1.7.0 milestone is approved and merged through [PR #129](https://github.com/zurco34/pelican-mc-router/pull/129).
 The v2.0.0 milestone is complete and [released](https://github.com/zurco34/pelican-mc-router/releases/tag/v2.0.0) under explicit user approval.
-[Publication verification](releases/v2.0.0-verification.md) records the exact tested source, immutable image digest and successful workflows. All seven v2.0.0 milestones are complete. See the [next-generation checklist](NEXT-GENERATION.md) for the current release candidate and its review gate.
+[Publication verification](releases/v2.0.0-verification.md) records the exact tested source, immutable image digest and successful workflows. All seven v2.0.0 milestones are complete. The [v2.1.0 checklist](NEXT-GENERATION.md) records the ten next-generation milestones and the final owner approval.
 A checkmark indicates completed implementation and validation. See the
 changelog for published releases. Later milestones remain gated.
 
@@ -24,10 +24,9 @@ changelog for published releases. Later milestones remain gated.
 
 ## Delivery gates
 
-The owner authorized all ten next-generation milestones on a single candidate
-branch with review after release-candidate validation. The historical approval
-gates below record the v2.0.0 development process. See the current [candidate
-checklist](NEXT-GENERATION.md) and [evaluation guide](releases/next-generation-candidate.md).
+The owner authorized all ten v2.1.0 milestones on a single candidate branch,
+followed by a final quality pass and explicit release approval. See the
+[v2.1.0 checklist](NEXT-GENERATION.md) and [release notes](releases/v2.1.0.md).
 
 1. Read AGENTS.md and relevant docs, inspect the implementation and working
    tree, synchronize with GitHub and branch from current main. Protect local work.

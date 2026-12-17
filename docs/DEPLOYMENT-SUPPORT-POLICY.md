@@ -23,13 +23,13 @@ process-local and reset on restart; they are not durable historical telemetry.
 
 ## Security and support boundary
 
-Use mounted file-backed secrets and OIDC management authorization after
+Use mounted or encrypted credentials and OIDC management authorization after
 bootstrap. Do not place tokens, secret names, URLs, hostnames, server IDs, or
 raw errors in automation output, metrics labels, fixtures, or alert labels.
 Supported issue reports include the release tag, sanitized configuration shape,
 and non-sensitive health/readiness/status outcomes.
 
-## v2.0.0 compatibility matrix
+## v2.1.0 compatibility matrix
 
 | Component | Supported and verified boundary |
 | --- | --- |
@@ -39,9 +39,9 @@ and non-sensitive health/readiness/status outcomes.
 | Pelican | Application API server/egg/node/allocation contracts, authoritative pagination and required allocation relationship permissions. Automated fixtures cover these shapes; no blanket guarantee for every panel fork/version is made. |
 | Minecraft | Java status protocol and hostname routing. Bedrock is outside scope. |
 | Identity | OIDC issuer discovery, verified signed ID token with configured audience/issuer and explicit viewer/operator claims. SSO must preserve public Host and browser security metadata. |
-| Browser | Current Chromium is automated, including keyboard/mobile/appearance and axe checks. Native standards-based rendering is used; other browsers should be tested in the target deployment. |
-| Persistence | Local SQLite, migrations through 0011, one active writer. Network-shared SQLite and active-active control planes are unsupported. |
-| Upgrade | Actual v1.1.0 database/credential-reference upgrade, retained alias/revision, restart, verified offline snapshot/restore and paired old-image rollback. |
+| Browser | Chromium covers keyboard, mobile, appearance, secure credential entry and axe checks. Firefox covers navigation, appearance and filtering. |
+| Persistence | Local SQLite, migrations through 0018, one active writer. Network-shared SQLite and active-active control planes are unsupported. |
+| Upgrade | Actual v1.1.0 and v2.0.0 databases retain settings, alias/revision and v2.0.0 manual destinations. Both paths verify restart, offline snapshot/restore and paired old-image rollback. |
 | Source builds | Module language minimum Go 1.26.5; reproducible release tests use declared patched toolchain Go 1.26.12. No runtime Node.js. |
 
 The maintained product line is v2.x; use the latest tested patch in that line.

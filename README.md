@@ -7,7 +7,14 @@ service discovers Pelican servers, stores configuration in SQLite and reconciles
 routes into **mc-router** or **Infrared**. Minecraft traffic passes through the
 selected proxy; this application manages its configuration.
 
-## v2.0.0
+## v2.1.0
+
+- Connect up to five Pelican panels and filter the combined server inventory.
+- Review historical availability, player counts, latency and outages.
+- Optionally configure Discord or HTTPS notifications, Cloudflare DNS
+  automation and a public status page.
+- Use guided setup with mounted secrets or encrypted browser credentials.
+  The optional installation helper prepares a fresh Compose deployment.
 
 - Automatic discovery with transparent classification, custom eggs, node
   fallbacks and persistent last-known-good inventory during upstream failures.
@@ -25,27 +32,25 @@ selected proxy; this application manages its configuration.
   CDN, Redis, PostgreSQL or Docker socket dependency.
 - Stable `/api/v1`, Prometheus metrics and hardened Docker/Podman execution.
 
-![Actual v2 interface, dark mode with synthetic inventory](docs/screenshots/v2.0.0/overview-dark.png)
+![Pelican MC Router overview in dark mode](docs/screenshots/next-generation/overview-dark.webp)
 
-[Light mode](docs/screenshots/v2.0.0/overview-light.png) ·
-[Server inventory](docs/screenshots/v2.0.0/servers-light.png) ·
-[Server editor](docs/screenshots/v2.0.0/server-editor-dark.png) ·
-[Diagnostics](docs/screenshots/v2.0.0/diagnostics-dark.png) ·
-[Settings](docs/screenshots/v2.0.0/settings-light.png) ·
-[Mobile](docs/screenshots/v2.0.0/servers-mobile.png)
+[Light mode](docs/screenshots/next-generation/overview-light.webp) ·
+[Server inventory](docs/screenshots/next-generation/servers-dark.webp) ·
+[Monitoring history](docs/screenshots/next-generation/monitoring-history.webp) ·
+[Mobile](docs/screenshots/next-generation/servers-mobile.webp)
 
-Screenshots come from real Chromium sessions against production handlers and
-synthetic fixtures, identified as `2.0.0-fixture`; they contain no production data.
+Screenshots come from real Chromium sessions against the application with
+synthetic fixtures.
 
 ## Install
 
 See the [installation guide](docs/DEPLOYMENT.md) before starting. It covers
 OIDC, mounted secrets, UID ownership, network policies and browser activation.
-The exact image is `ghcr.io/zurco34/pelican-mc-router:2.0.0`; availability and its
-verified content digest are recorded in the [GitHub release](https://github.com/zurco34/pelican-mc-router/releases/tag/v2.0.0).
+The exact image is `ghcr.io/zurco34/pelican-mc-router:2.1.0`. The GitHub release
+includes its verified content digest. [GitHub release](https://github.com/zurco34/pelican-mc-router/releases/tag/v2.1.0)
 
 ```bash
-git clone --branch v2.0.0 https://github.com/zurco34/pelican-mc-router.git
+git clone --branch v2.1.0 https://github.com/zurco34/pelican-mc-router.git
 cd pelican-mc-router
 cp .env.example .env
 # Configure OIDC, mounted secrets and the narrow network policies in the guide.
@@ -78,8 +83,7 @@ and monitoring need their own explicit CIDR/DNS policies. Generated routes are
 | Symptoms and recovery actions | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | API contract and compatibility | [OpenAPI](docs/api/openapi.yaml), [API policy](docs/API-COMPATIBILITY.md) |
 | Supported platforms, versions and limitations | [Support policy](docs/DEPLOYMENT-SUPPORT-POLICY.md) |
-| Release changes and migration notes | [Release notes](docs/releases/v2.0.0.md), [changelog](CHANGELOG.md) |
-| Next-generation candidate evaluation, upgrades and rollback | [Candidate guide](docs/releases/next-generation-candidate.md) |
+| Release changes, upgrades and rollback | [Release notes](docs/releases/v2.1.0.md), [changelog](CHANGELOG.md) |
 | Prepare a fresh installation interactively | [Installation helper](docs/DEPLOYMENT.md#prepare-a-fresh-installation-interactively) |
 | Vulnerability disclosure and deployment boundaries | [Security policy](SECURITY.md), [threat model](docs/THREAT-MODEL.md) |
 
@@ -106,10 +110,3 @@ PELICAN_MC_ROUTER_IMAGE=pelican-mc-router:local docker compose up -d --build
 [Architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md),
 [hardening evidence](docs/HARDENING.md), [release procedure](docs/RELEASING.md)
 and the [master roadmap](docs/ROADMAP.md) document implementation and delivery.
-
-## Next-generation candidate
-
-The draft candidate adds durable route recovery and permits safe independent
-manual edits during panel outages. It also adds guided setup and optional
-browser-provisioned encrypted Pelican credentials. See the [development checklist](docs/NEXT-GENERATION.md)
-and [credential guide](docs/MANAGEMENT.md#guided-setup-and-pelican-connection).

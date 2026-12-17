@@ -24,7 +24,7 @@ and deployment authority. Imported configuration cannot expand network access.
 
 | Group | Configuration | Effect |
 | --- | --- | --- |
-| Image | `PELICAN_MC_ROUTER_IMAGE` | Pin `ghcr.io/zurco34/pelican-mc-router:2.0.0` or its release digest. |
+| Image | `PELICAN_MC_ROUTER_IMAGE` | Pin `ghcr.io/zurco34/pelican-mc-router:2.1.0` or its release digest. |
 | Bind | `PELICAN_MC_ROUTER_BIND_ADDRESS`, `PELICAN_MC_ROUTER_HTTP_PORT` | Host management listener; localhost default. |
 | OIDC | `PELICAN_MC_ROUTER_DASHBOARD_AUTH_*` | Verified issuer, audience, exact viewer/operator roles and discovery timeout. Disabled means fail closed. |
 | Secrets | `PELICAN_MC_ROUTER_SECRETS_HOST_DIR`, `...SECRETS_BOOTSTRAP_TOKEN_NAME` | Host directory mounted read-only; owner-only files, names without paths. |

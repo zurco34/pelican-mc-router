@@ -1,9 +1,9 @@
-# Next-generation release candidate
+# v2.1.0 development and release checklist
 
 Development starts from v2.0.0 and its documentation closeout (`79e647e`). Work
 proceeds sequentially on `candidate/next-generation`. The project owner has
-approved development, commits, push and a draft PR. Merge and publication
-require explicit final review. The existing release authorization is untouched.
+approved the final quality pass and explicitly authorized v2.1.0 publication.
+The approved implementation merged through [PR #132](https://github.com/zurco34/pelican-mc-router/pull/132).
 
 ## Baseline
 
@@ -110,11 +110,11 @@ for remaining assumptions and the [security policy](../SECURITY.md) for reportin
   two-version upgrade, backup/rollback and performance checks.
 - [x] Provide candidate notes, screenshots, upgrade guidance, measured results
   and a version recommendation.
-- [ ] Review the final [draft pull request checks](https://github.com/zurco34/pelican-mc-router/pull/132/checks),
+- [x] Review the final [pull request checks](https://github.com/zurco34/pelican-mc-router/pull/132/checks),
   including Docker and amd64/arm64 production images.
-- [ ] Owner product review and explicit approval before merge or publication.
+- [x] Obtain explicit owner approval before merge and publication.
 
-Recommended release version is **v2.1.0**. See [candidate notes](releases/next-generation-candidate.md)
+See the [v2.1.0 release notes](releases/v2.1.0.md)
 and the [testing and performance record](TESTING.md#next-generation-acceptance).
 
 ### Final pre-release quality pass
@@ -126,5 +126,11 @@ and the [testing and performance record](TESTING.md#next-generation-acceptance).
 - [x] Preserve fresh monitoring samples across partial scans and inventory
   read failures, with freshness, target identity and cache limits intact.
 - [x] Add an optional fresh-install helper and document the external OIDC steps.
-- [ ] Verify the updated final head in [draft PR #132](https://github.com/zurco34/pelican-mc-router/pull/132/checks).
-- [ ] Owner review and explicit publication approval.
+- [x] Verify the reviewed head `a60eed7bc5541ff5cd245b9962d353d12787869e` in
+  [PR #132](https://github.com/zurco34/pelican-mc-router/pull/132/checks).
+- [x] Merge the approved head and confirm the merged implementation tree matches it.
+
+The release workflow verifies the source fingerprint and exact-main checks,
+then verifies both published image platforms before creating the GitHub release.
+The [release manifest](https://github.com/zurco34/pelican-mc-router/releases/download/v2.1.0/release-manifest.json)
+records the exact released revision, digest, platforms and aliases.
