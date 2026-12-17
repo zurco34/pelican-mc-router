@@ -200,6 +200,7 @@ func (s *Server) Router() http.Handler {
 	router.Post("/api/v1/dns/test", s.managementOperator(s.changeDNS("test")))
 	router.Post("/api/v1/dns/reconcile", s.managementOperator(s.changeDNS("reconcile")))
 	router.Get("/api/v1/dns/management", s.managementViewer(s.readDNSManagement))
+	router.Get("/api/v1/dns/records", s.managementViewer(s.readDNSRecords))
 	router.Put("/api/v1/dns/accounts", s.managementOperator(s.changeDNS("account")))
 	router.Delete("/api/v1/dns/accounts", s.managementOperator(s.changeDNS("remove-account")))
 	router.Delete("/api/v1/dns/scopes", s.managementOperator(s.changeDNS("remove-scope")))

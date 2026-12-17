@@ -188,3 +188,69 @@ func TestDomeneshopScopedOwnershipAndRotation(t *testing.T) {
 		t.Fatal("mutation skipped the fingerprint preflight")
 	}
 }
+
+func TestAcknowledgedDNSWriteWaitsForProviderReadback(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(sqlite.Config{Path: filepath.Join(t.TempDir(), "dns.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	vault, err := credentials.New([]byte(base64.StdEncoding.EncodeToString(make([]byte, 32))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &delayedProvider{}
+	newService := func() *Service {
+		return New(db, vault, map[string]ProviderFactory{Domeneshop: func(context.Context, Credential) (Provider, error) { return p, nil }})
+	}
+	service := newService()
+	change := Change{Document: Document{Provider: Domeneshop, ZoneID: "1234", ZoneName: "fixture.test", Enabled: true,
+		Records: []Record{{Name: "play.fixture.test", Type: "A", TTL: 300, Content: "192.0.2.55"}}}, Credential: Credential{Token: "fixture-token", Secret: "fixture-secret"}}
+	preview, err := service.Change(ctx, change, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.Preview = preview.Token
+	if err := service.Save(ctx, change); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Reconcile(ctx); !errors.Is(err, ErrVerification) || p.writes != 1 {
+		t.Fatal("an acknowledged but unreadable write was reported as verified", err)
+	}
+	service = newService()
+	if err := service.Reconcile(ctx); !errors.Is(err, ErrVerification) || p.writes != 1 {
+		t.Fatal("verification retried a write across a restart", err)
+	}
+	p.available = true
+	if err := service.Reconcile(ctx); err != nil || p.writes != 1 {
+		t.Fatal("readback did not confirm the existing record", err)
+	}
+	snapshot, err := service.Snapshot(ctx)
+	if err != nil || snapshot.State != "matched" {
+		t.Fatal("verification state did not update", err)
+	}
+}
+
+type delayedProvider struct {
+	readOnly
+	record    Record
+	writes    int
+	available bool
+}
+
+func (*delayedProvider) Zones(context.Context) ([]Zone, error) {
+	return []Zone{{ID: "1234", Name: "fixture.test"}}, nil
+}
+func (p *delayedProvider) Records(context.Context, Zone) ([]Record, error) {
+	if !p.available {
+		return []Record{}, nil
+	}
+	return []Record{p.record}, nil
+}
+func (p *delayedProvider) Create(_ context.Context, _ Zone, r Record) (Record, error) {
+	r.ID = "777"
+	p.record = r
+	p.writes++
+	return r, nil
+}

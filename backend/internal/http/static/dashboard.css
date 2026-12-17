@@ -478,6 +478,7 @@ td a:hover { color: var(--accent); }
 .notification-form input:not([type="checkbox"]) { display: block; width: 100%; }
 .notification-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }
 #dns-form fieldset { min-width: 0; }
+#dns-form > fieldset, #dns-account-form > fieldset { margin: 0; padding: 0; border: 0; }
 #dns-form label { display: block; margin: 0.5rem 0; }
 #dns-form input:not([type="checkbox"]), #dns-form select { display: block; max-width: 100%; width: 100%; }
 #dns-form .toolbar { padding: 0.5rem 0; gap: 0.5rem; }
@@ -491,3 +492,21 @@ td a:hover { color: var(--accent); }
 #public-settings label { display: block; margin: 0.5rem 0; }
 #public-settings input:not([type="checkbox"]), #public-settings select { display: block; max-width: 100%; width: 100%; }
 #public-settings .toolbar { gap: 0.5rem; }
+
+.dns-card { padding: var(--space); min-width: 0; }
+.dns-card h2 { margin-block: 0 0.75rem; }
+.dns-card .toolbar { justify-content: flex-start; padding-inline: 0; gap: 0.65rem; }
+.dns-card .toolbar label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.dns-card [role="status"]:not(:empty) { margin-block: 0.65rem; }
+.dns-card button + button { margin-inline-start: 0.5rem; }
+.dns-scope-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.dns-scope-label select { max-width: min(100%, 32rem); }
+.dns-table { overflow-x: auto; }
+.dns-table th, .dns-table td { padding-inline: 0.75rem; }
+.dns-table td { overflow-wrap: anywhere; }
+#dns-activity { margin-block: 0; }
+#dns-form details { margin-block: 0.75rem; }
+#dns-account-form label, #dns-form > fieldset label { min-width: 0; }
+#dns-account-form textarea, #dns-account-form select, #dns-account-form input:not([type="checkbox"]) { display: block; width: 100%; }
+#dns-connections details, #dns-legacy-credential { margin-block: 0.75rem; }
+#dns-connections th:last-child, #dns-connections td:last-child { min-width: 8rem; }

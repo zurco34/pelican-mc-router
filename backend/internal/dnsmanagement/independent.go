@@ -68,7 +68,12 @@ func OVHcloudFactory(policy pelican.TransportFactory) ProviderFactory {
 			return nil, err
 		}
 		var serverTime int64
-		if err := api.json(ctx, http.MethodGet, "/auth/time", nil, nil, &serverTime); err != nil || serverTime <= 0 {
+		clockAPI := api
+		clockAPI.root = strings.TrimSuffix(api.root, "/v1") + "/1.0"
+		if err := clockAPI.json(ctx, http.MethodGet, "/auth/time", nil, nil, &serverTime); err != nil {
+			return nil, err
+		}
+		if serverTime <= 0 {
 			return nil, ErrUnavailable
 		}
 		clock := time.Now()

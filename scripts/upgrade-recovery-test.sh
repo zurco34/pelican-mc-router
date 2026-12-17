@@ -8,6 +8,7 @@ legacy="${1:-v1.1.0}"
 case "$legacy" in
   v1.1.0) legacy_migrations=7 ;;
   v2.0.0) legacy_migrations=11 ;;
+  v2.1.0) legacy_migrations=18 ;;
   *) printf 'Unsupported upgrade fixture %s\n' "$legacy" >&2; exit 2 ;;
 esac
 work="$(mktemp -d /tmp/pmr-upgrade.XXXXXX)"

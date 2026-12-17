@@ -504,6 +504,7 @@ paths:
       security: [{oidcBearer: []}]
       responses:
         '204': {description: Saved owned records reconciled}
+        '202': {description: Provider accepted changes and readback verification is pending}
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
@@ -519,6 +520,35 @@ paths:
         '200': {description: DNS management inventory, content: {application/json: {schema: {$ref: '#/components/schemas/DNSManagement'}}}}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/records:
+    get:
+      operationId: listDNSRecords
+      summary: Compare live provider records in a configured zone with owned and desired records
+      security: [{oidcBearer: []}]
+      parameters:
+        - {in: query, name: scope, schema: {type: string, default: default}}
+      responses:
+        '200':
+          description: Live provider records and reconciliation status. Infrastructure record values are omitted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/DNSRecord'}
+                        - type: object
+                          properties:
+                            status: {type: string}
+                            server_id: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
   /api/v1/dns/accounts:
     put:
@@ -1030,6 +1060,19 @@ components:
       type: object
       required: [enabled, records]
       properties:
+        default_domain: {type: boolean, default: false}
+        automation:
+          type: object
+          required: [mode, ttl, public_port]
+          properties:
+            mode: {type: string, enum: [static, cname, wildcard, dynamic]}
+            ipv4: {type: string, format: ipv4}
+            ipv6: {type: string, format: ipv6}
+            target: {type: string}
+            ttl: {type: integer}
+            public_port: {type: integer, minimum: 1, maximum: 65535}
+            only_servers: {type: array, maxItems: 64, items: {type: string}}
+            excluded_servers: {type: array, maxItems: 64, items: {type: string}}
         provider: {type: string, default: cloudflare}
         account: {type: string, default: default}
         scope: {type: string, default: default}

@@ -2,9 +2,10 @@ package dnsmanagement
 
 import (
 	"context"
+	"regexp"
+
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
 	"github.com/zurco34/pelican-mc-router/internal/router"
-	"regexp"
 )
 
 type Provider interface {
@@ -50,7 +51,6 @@ type SRV struct {
 	Target   string `json:"target"`
 }
 
-// Capabilities describes the operations offered by a provider adapter.
 const (
 	Cloudflare   = "cloudflare"
 	Domeneshop   = "domeneshop"
@@ -68,6 +68,7 @@ const (
 
 var safePathID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,253}$`)
 
+// Capabilities describes the operations offered by a provider adapter.
 type Capabilities struct {
 	Provider string   `json:"provider"`
 	Name     string   `json:"name"`
@@ -135,8 +136,12 @@ func Factories(policy pelican.TransportFactory) map[string]ProviderFactory {
 		GoDaddy:      GoDaddyFactory(policy),
 		Namecheap:    NamecheapFactory(policy),
 		DigitalOcean: DigitalOceanFactory(policy),
-		Hetzner:      HetznerFactory(policy), OVHcloud: OVHcloudFactory(policy), DeSEC: DeSECFactory(policy),
-		Route53: Route53Factory(policy), GoogleDNS: GoogleDNSFactory(policy), AzureDNS: AzureDNSFactory(policy),
+		Hetzner:      HetznerFactory(policy),
+		OVHcloud:     OVHcloudFactory(policy),
+		DeSEC:        DeSECFactory(policy),
+		Route53:      Route53Factory(policy),
+		GoogleDNS:    GoogleDNSFactory(policy),
+		AzureDNS:     AzureDNSFactory(policy),
 	}
 }
 

@@ -20,6 +20,7 @@ type dnsManager interface {
 	Accounts(context.Context) ([]dnsmanagement.Account, error)
 	Capabilities() []dnsmanagement.Capabilities
 	Activity(context.Context) ([]dnsmanagement.Activity, error)
+	Records(context.Context, string) ([]dnsmanagement.RecordView, error)
 	SaveAccount(context.Context, dnsmanagement.AccountChange) (dnsmanagement.Account, error)
 	RemoveAccount(context.Context, string, int64) error
 	RemoveScope(context.Context, string, int64) error
@@ -131,6 +132,12 @@ func (s *Server) changeDNS(action string) http.HandlerFunc {
 				return
 			}
 			if err := s.dnsManagement.ReconcileScope(ctx, r.URL.Query().Get("scope")); err != nil {
+				if errors.Is(err, dnsmanagement.ErrVerification) {
+					writeJSON(w, http.StatusAccepted, struct {
+						State string `json:"state"`
+					}{"verification_pending"})
+					return
+				}
 				dnsError(w, err)
 				return
 			}
@@ -143,6 +150,8 @@ func dnsError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, dnsmanagement.ErrInvalid):
 		writeJSONError(w, 400, "Invalid DNS settings. Check zone, names, record values and TTL.")
+	case errors.Is(err, dnsmanagement.ErrDiscovery):
+		writeJSONError(w, 503, "Minecraft discovery is incomplete. DNS automation is paused until a complete inventory is available.")
 	case errors.Is(err, dnsmanagement.ErrConflict):
 		writeJSONError(w, 409, "DNS state or settings changed, or a record belongs to another owner. Refresh the preview.")
 	default:
@@ -177,4 +186,24 @@ func (s *Server) readDNSManagement(w http.ResponseWriter, r *http.Request) {
 		Scopes    []dnsmanagement.Snapshot     `json:"scopes"`
 		Activity  []dnsmanagement.Activity     `json:"activity"`
 	}{s.dnsManagement.Capabilities(), accounts, scopes, activity})
+}
+
+func (s *Server) readDNSRecords(w http.ResponseWriter, r *http.Request) {
+	if s.dnsManagement == nil {
+		writeJSONError(w, 503, "DNS management unavailable")
+		return
+	}
+	if !s.allowAction(w, r, actioncontrol.ActionDNSPreview) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	records, err := s.dnsManagement.Records(ctx, r.URL.Query().Get("scope"))
+	if err != nil {
+		dnsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Records []dnsmanagement.RecordView `json:"records"`
+	}{records})
 }

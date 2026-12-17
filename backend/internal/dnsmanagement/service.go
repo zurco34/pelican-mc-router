@@ -19,12 +19,14 @@ import (
 )
 
 type Service struct {
-	db           *sql.DB
-	vault        *credentials.Vault
-	providers    map[string]ProviderFactory
-	gate         chan struct{}
-	blockedUntil map[string]time.Time
-	backoff      map[string]time.Duration
+	db             *sql.DB
+	vault          *credentials.Vault
+	providers      map[string]ProviderFactory
+	gate           chan struct{}
+	blockedUntil   map[string]time.Time
+	backoff        map[string]time.Duration
+	routes         RoutesSource
+	dynamicAddress DynamicAddressSource
 }
 
 type Snapshot struct {
@@ -268,6 +270,11 @@ func (s *Service) Test(ctx context.Context, input TestRequest) ([]Zone, error) {
 			return nil, s.limit(input.Account, err)
 		}
 	}
+	if input.Credential == (Credential{}) && current.ciphertext != "" {
+		if _, err := s.db.ExecContext(ctx, `UPDATE dns_accounts SET checked_at=? WHERE id=?`, time.Now().Unix(), current.Account); err != nil {
+			return nil, err
+		}
+	}
 	return zones, s.limit(input.Account, nil)
 }
 
@@ -347,6 +354,15 @@ func (s *Service) Change(ctx context.Context, change Change, preview bool) (Prev
 	if legacy && account.Provider != change.Provider && !replacing {
 		return result, ErrInvalid
 	}
+	if change.Default {
+		var exists bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_scopes WHERE id<>? AND json_extract(document,'$.default_domain')=1)`, change.Scope).Scan(&exists); err != nil {
+			return result, err
+		}
+		if exists {
+			return result, ErrConflict
+		}
+	}
 	if change.ZoneName != "" {
 		var exists int
 		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_scopes WHERE id<>? AND zone_name<>'' AND
@@ -370,7 +386,11 @@ func (s *Service) Change(ctx context.Context, change Change, preview bool) (Prev
 		if !slices.ContainsFunc(zones, func(z Zone) bool { return z.ID == change.ZoneID && normalized(z.Name) == change.ZoneName }) {
 			return result, ErrInvalid
 		}
-		result.Operations, err = s.inspect(ctx, provider, change.Document, current.marker)
+		effective, _, err := s.expanded(ctx, change.Document)
+		if err != nil {
+			return result, err
+		}
+		result.Operations, err = s.inspect(ctx, provider, effective, current.marker)
 		if err != nil {
 			return result, err
 		}
@@ -470,6 +490,8 @@ func (s *Service) Save(ctx context.Context, change Change) error {
 	return err
 }
 
+var ErrVerification = errors.New("awaiting confirmation of an acknowledged DNS change")
+
 func (s *Service) Reconcile(ctx context.Context) error { return s.ReconcileScope(ctx, defaultScope) }
 
 func (s *Service) ReconcileScope(ctx context.Context, scope string) error {
@@ -486,14 +508,23 @@ func (s *Service) ReconcileScope(ctx context.Context, scope string) error {
 	}
 	state := "matched"
 	err = s.reconcile(ctx, current)
+	if err != nil && current.State == "verification_pending" {
+		err = errors.Join(ErrVerification, err)
+	}
 	if err != nil {
 		state = "failed"
 		if errors.Is(err, ErrConflict) {
 			state = "conflict"
 		}
+		if errors.Is(err, ErrDiscovery) {
+			state = "discovery_unavailable"
+		}
 		var rate limitError
 		if errors.As(err, &rate) {
 			state = "rate_limited"
+		}
+		if errors.Is(err, ErrVerification) {
+			state = "verification_pending"
 		}
 	}
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
@@ -507,66 +538,127 @@ func (s *Service) reconcile(ctx context.Context, current stored) error {
 	if err != nil {
 		return err
 	}
-	operations, err := s.inspect(ctx, provider, current.Document, current.marker)
+	effective, _, err := s.expanded(ctx, current.Document)
 	if err != nil {
 		return err
+	}
+	operations, err := s.inspect(ctx, provider, effective, current.marker)
+	if err != nil {
+		if current.State == "verification_pending" {
+			return errors.Join(ErrVerification, err)
+		}
+		return err
+	}
+	if current.State == "verification_pending" {
+		return s.verify(ctx, current, operations)
 	}
 	if slices.ContainsFunc(operations, func(op Operation) bool { return op.Action == "conflict" }) {
 		return ErrConflict
 	}
+	wrote := false
 	for _, operation := range operations {
 		if err := ctx.Err(); err != nil {
+			if wrote {
+				return errors.Join(ErrVerification, err)
+			}
 			return err
 		}
-		r := operation.Record
-		if current.Provider == Cloudflare || current.Provider == AzureDNS {
-			r.Comment = current.marker
+		if operation.Action == "match" {
+			if err := s.confirm(ctx, current.Scope, *operation.Current, operation.Current.ID); err != nil {
+				return err
+			}
+			continue
 		}
-		if current.Provider == Cloudflare {
-			if r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME" {
-				value := false
-				r.Proxied = &value
+		if operation.Action == "forget" {
+			if err := s.forget(ctx, current.Scope, operation.Record); err != nil {
+				return err
 			}
+			continue
 		}
-		zone := Zone{ID: current.ZoneID, Name: current.ZoneName}
-		switch operation.Action {
-		case "create":
-			if err := s.remember(ctx, current.Scope, r, ""); err != nil {
-				return err
-			}
-			saved, err := provider.Create(ctx, zone, r)
-			if err != nil {
-				return s.limit(current.Account, err)
-			}
-			if normalized(saved.Name) != r.Name || saved.Type != r.Type || current.Provider == Cloudflare && saved.Comment != current.marker || !recordID(current.Provider, saved.ID) {
-				return ErrUnavailable
-			}
-			if err := s.confirm(ctx, current.Scope, saved, saved.ID); err != nil {
-				return err
-			}
-		case "match":
-			if err := s.confirm(ctx, current.Scope, r, operation.Current.ID); err != nil {
-				return err
-			}
-		case "update":
-			if err := provider.Update(ctx, zone, *operation.Current, r); err != nil {
-				return s.limit(current.Account, err)
-			}
-			if err := s.confirm(ctx, current.Scope, r, operation.Current.ID); err != nil {
-				return err
-			}
-		case "delete", "forget":
-			if operation.Action == "delete" {
-				if err := provider.Delete(ctx, zone, *operation.Current); err != nil {
-					return s.limit(current.Account, err)
-				}
-			}
-			if _, err := s.db.ExecContext(ctx, `DELETE FROM dns_owned_records WHERE scope=? AND name=? AND kind=?`, current.Scope, r.Name, r.Type); err != nil {
-				return err
-			}
+		if err := s.mutate(ctx, provider, current, operation); err != nil {
+			return err
 		}
+		wrote = true
+	}
+	if wrote {
+		observed, err := s.inspect(ctx, provider, effective, current.marker)
+		if err != nil {
+			return errors.Join(ErrVerification, err)
+		}
+		return s.verify(ctx, current, observed)
 	}
 	return s.limit(current.Account, nil)
+}
+
+func (s *Service) mutate(ctx context.Context, provider Provider, current stored, op Operation) error {
+	r := op.Record
+	if current.Provider == Cloudflare || current.Provider == AzureDNS {
+		r.Comment = current.marker
+	}
+	if current.Provider == Cloudflare && (r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME") {
+		value := false
+		r.Proxied = &value
+	}
+	zone := Zone{ID: current.ZoneID, Name: current.ZoneName}
+	var err error
+	switch op.Action {
+	case "create":
+		if err := s.remember(ctx, current.Scope, r, ""); err != nil {
+			return err
+		}
+		var saved Record
+		saved, err = provider.Create(ctx, zone, r)
+		if err == nil {
+			if normalized(saved.Name) != r.Name || saved.Type != r.Type || current.Provider == Cloudflare && saved.Comment != current.marker ||
+				!recordID(current.Provider, saved.ID) || !sameRecord(saved, r) {
+				err = ErrUnavailable
+			} else {
+				err = s.confirm(ctx, current.Scope, saved, saved.ID)
+			}
+		}
+	case "update":
+		err = provider.Update(ctx, zone, *op.Current, r)
+		if err == nil {
+			err = s.confirm(ctx, current.Scope, r, op.Current.ID)
+		}
+	case "delete":
+		err = provider.Delete(ctx, zone, *op.Current)
+	}
+	outcome := op.Action + "_accepted"
+	if err != nil {
+		outcome = op.Action + "_failed"
+	}
+	audit, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	_, auditErr := s.db.ExecContext(audit, `INSERT INTO dns_activity (scope,outcome,happened_at) VALUES(?,?,?)`, current.Scope, outcome, time.Now().Unix())
+	return errors.Join(s.limit(current.Account, err), auditErr)
+}
+
+func (s *Service) verify(ctx context.Context, current stored, operations []Operation) error {
+	pending := false
+	for _, op := range operations {
+		switch op.Action {
+		case "match":
+			if err := s.confirm(ctx, current.Scope, *op.Current, op.Current.ID); err != nil {
+				return errors.Join(ErrVerification, err)
+			}
+		case "forget":
+			if err := s.forget(ctx, current.Scope, op.Record); err != nil {
+				return errors.Join(ErrVerification, err)
+			}
+		default:
+			pending = true
+		}
+	}
+	if pending {
+		return ErrVerification
+	}
+	return s.limit(current.Account, nil)
+}
+
+func (s *Service) forget(ctx context.Context, scope string, r Record) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM dns_owned_records WHERE scope=? AND name=? AND kind=?`, scope, r.Name, r.Type)
+	return err
 }
 
 func (s *Service) confirm(ctx context.Context, scope string, r Record, id string) error {

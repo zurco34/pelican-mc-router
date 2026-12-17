@@ -5,8 +5,13 @@ type OutboundPolicyConfig struct {
 	DNSSuffixes string `mapstructure:"dns_suffixes"`
 }
 
+type DNSAutomationConfig struct {
+	OutboundPolicyConfig `mapstructure:",squash"`
+	PublicIPFile         string `mapstructure:"public_ip_file"`
+}
+
 type Config struct {
-	DNSAutomation OutboundPolicyConfig `mapstructure:"dns_automation"`
+	DNSAutomation DNSAutomationConfig  `mapstructure:"dns_automation"`
 	Notifications OutboundPolicyConfig `mapstructure:"notifications"`
 	Management    ManagementConfig     `mapstructure:"management"`
 	Monitoring    MonitoringConfig     `mapstructure:"monitoring"`

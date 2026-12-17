@@ -109,6 +109,7 @@
       const response = await fetch("/api/v1/dashboard/reconcile", {
         method: "POST",
         mode: "same-origin",
+        referrerPolicy: "same-origin",
         redirect: "error",
         headers: { "X-Pelican-MC-Router-CSRF": "1" }
       });

@@ -126,9 +126,26 @@ def inspect(database, migrations):
         if legacy_schema >= 11:
             raw = db.execute("SELECT server_configuration FROM route_policies WHERE server_uuid='upgrade-fixture'").fetchone()[0]
             assert json.loads(raw) == MANUAL_FIXTURE
+        if legacy_schema >= 18:
+            if migrations >= 19:
+                assert db.execute("SELECT credential FROM dns_accounts WHERE id='default'").fetchone() == (DNS_CIPHERTEXT,)
+                row = db.execute("SELECT document,revision,ownership_marker FROM dns_scopes WHERE id='default'").fetchone()
+                assert json.loads(row[0]) == DNS_DOCUMENT and row[1:] == (DNS_REVISION, DNS_MARKER)
+                assert db.execute("SELECT provider_id FROM dns_owned_records WHERE scope='default'").fetchone() == (DNS_RECORD,)
+            else:
+                row = db.execute("SELECT document,revision,ownership_marker,credential FROM dns_configuration").fetchone()
+                assert json.loads(row[0]) == DNS_DOCUMENT and row[1:] == (DNS_REVISION, DNS_MARKER, DNS_CIPHERTEXT)
+                assert db.execute("SELECT provider_id FROM dns_owned_records").fetchone() == (DNS_RECORD,)
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert all(len(row[0]) == 64 for row in db.execute("SELECT checksum FROM schema_migrations"))
 
+
+DNS_REVISION = 12
+DNS_CIPHERTEXT = "opaque-legacy-ciphertext-preservation-fixture"
+DNS_MARKER = "pelican-mc-router:fixture"
+DNS_RECORD = "a" * 32
+DNS_DOCUMENT = {"enabled": False, "zone_id": "b" * 32, "zone_name": "upgrade.example.test",
+                "records": [{"name": "primary.upgrade.example.test", "type": "A", "content": "192.0.2.50", "ttl": 300}]}
 
 MANUAL_FIXTURE = {
     "manual": True, "name": "Upgrade fixture", "backend_host": "192.0.2.44",
@@ -156,6 +173,11 @@ try:
         db.execute("INSERT INTO route_policy_aliases VALUES ('upgrade-fixture','alias.upgrade.example.test')")
         if legacy_schema >= 11:
             db.execute("UPDATE route_policies SET server_configuration=? WHERE server_uuid='upgrade-fixture'", (json.dumps(MANUAL_FIXTURE),))
+        if legacy_schema >= 18:
+            db.execute("INSERT INTO dns_configuration(singleton,revision,document,credential,ownership_marker) VALUES (1,?,?,?,?)",
+                       (DNS_REVISION, json.dumps(DNS_DOCUMENT), DNS_CIPHERTEXT, DNS_MARKER))
+            db.execute("INSERT INTO dns_owned_records VALUES (?,?,'A',?)",
+                       (DNS_DOCUMENT["zone_id"], DNS_DOCUMENT["records"][0]["name"], DNS_RECORD))
     old = run_server("old-server", ready=True)
     stop(old)
     inspect("router.db", legacy_schema)
@@ -164,12 +186,12 @@ try:
     recovery("backup", "router.db", "before-upgrade.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 18)
+    inspect("router.db", 19)
     check_manual_routes()
     recovery("integrity", "router.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 18)
+    inspect("router.db", 19)
     before = hashlib.sha256((data / "router.db").read_bytes()).digest()
     run_server("old-server", expect_start=False)
     assert hashlib.sha256((data / "router.db").read_bytes()).digest() == before

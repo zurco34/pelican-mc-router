@@ -30,19 +30,34 @@ func PorkbunFactory(policy pelican.TransportFactory) ProviderFactory {
 	}
 }
 
+type porkbunNumeric string
+
+func (n *porkbunNumeric) UnmarshalJSON(raw []byte) error {
+	value := strings.Trim(string(raw), `"`)
+	if value == "" || value == "null" {
+		*n = ""
+		return nil
+	}
+	if _, err := strconv.ParseInt(value, 10, 64); err != nil {
+		return ErrUnavailable
+	}
+	*n = porkbunNumeric(value)
+	return nil
+}
+
 type porkbunEnvelope struct {
-	Status  string `json:"status"`
-	ID      int64  `json:"id"`
+	Status  string         `json:"status"`
+	ID      porkbunNumeric `json:"id"`
 	Domains []struct {
 		Domain string `json:"domain"`
 	} `json:"domains"`
 	Records []struct {
-		ID       string `json:"id"`
-		Name     string `json:"name"`
-		Type     string `json:"type"`
-		Content  string `json:"content"`
-		TTL      string `json:"ttl"`
-		Priority string `json:"prio"`
+		ID       porkbunNumeric `json:"id"`
+		Name     string         `json:"name"`
+		Type     string         `json:"type"`
+		Content  string         `json:"content"`
+		TTL      porkbunNumeric `json:"ttl"`
+		Priority porkbunNumeric `json:"prio"`
 	} `json:"records"`
 }
 
@@ -97,15 +112,15 @@ func (p porkbun) Records(ctx context.Context, zone Zone) ([]Record, error) {
 	}
 	records := make([]Record, 0, len(result.Records))
 	for _, item := range result.Records {
-		ttl, err := strconv.Atoi(item.TTL)
-		if err != nil || !domeneshopID(item.ID) {
+		ttl, err := strconv.Atoi(string(item.TTL))
+		if err != nil || !domeneshopID(string(item.ID)) {
 			return nil, ErrUnavailable
 		}
 		content := item.Content
 		if item.Type == "SRV" {
-			content = item.Priority + " " + content
+			content = string(item.Priority) + " " + content
 		}
-		record, err := rrRecord(item.Name, item.Type, item.ID, content, ttl)
+		record, err := rrRecord(item.Name, item.Type, string(item.ID), content, ttl)
 		if err != nil {
 			return nil, err
 		}
@@ -139,10 +154,10 @@ func (p porkbun) Create(ctx context.Context, zone Zone, record Record) (Record, 
 	if err != nil {
 		return Record{}, err
 	}
-	if result.ID <= 0 {
+	if !domeneshopID(string(result.ID)) {
 		return Record{}, ErrUnavailable
 	}
-	record.ID = strconv.FormatInt(result.ID, 10)
+	record.ID = string(result.ID)
 	return record, nil
 }
 

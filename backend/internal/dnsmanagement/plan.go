@@ -45,13 +45,15 @@ func validID(provider, value string) bool {
 }
 
 type Document struct {
-	Scope    string   `json:"scope,omitempty"`
-	Account  string   `json:"account,omitempty"`
-	Provider string   `json:"provider,omitempty"`
-	Enabled  bool     `json:"enabled"`
-	ZoneID   string   `json:"zone_id"`
-	ZoneName string   `json:"zone_name"`
-	Records  []Record `json:"records"`
+	Default    bool        `json:"default_domain,omitempty"`
+	Automation *Automation `json:"automation,omitempty"`
+	Scope      string      `json:"scope,omitempty"`
+	Account    string      `json:"account,omitempty"`
+	Provider   string      `json:"provider,omitempty"`
+	Enabled    bool        `json:"enabled"`
+	ZoneID     string      `json:"zone_id"`
+	ZoneName   string      `json:"zone_name"`
+	Records    []Record    `json:"records"`
 }
 
 type Operation struct {
@@ -71,10 +73,10 @@ func validDocument(doc *Document) error {
 	doc.Provider = providerName(doc.Provider)
 	doc.ZoneName = normalized(doc.ZoneName)
 	abilities, known := capability(doc.Provider)
-	if !known || !validScope(doc.Scope) || !validScope(doc.Account) || len(doc.Records) > 64 || doc.Records == nil || (!abilities.Writable && doc.Enabled) {
+	if !known || !validScope(doc.Scope) || !validScope(doc.Account) || len(doc.Records) > 64 || doc.Records == nil || (!abilities.Writable && (doc.Enabled || doc.Automation != nil)) {
 		return ErrInvalid
 	}
-	if doc.ZoneID == "" && !doc.Enabled && len(doc.Records) == 0 {
+	if doc.ZoneID == "" && !doc.Enabled && len(doc.Records) == 0 && !doc.Default && doc.Automation == nil {
 		return nil
 	}
 	if !validID(doc.Provider, doc.ZoneID) || doc.ZoneName == "" || router.ValidatePolicyNames(doc.ZoneName, nil) != nil {
@@ -103,7 +105,7 @@ func validDocument(doc *Document) error {
 		switch r.Type {
 		case "A", "AAAA":
 			ip, err := netip.ParseAddr(r.Content)
-			if srv || r.Data != nil || err != nil || ip.Is4In6() || (r.Type == "A") != ip.Is4() || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+			if srv || r.Data != nil || err != nil || !safePublicIP(r.Content, r.Type == "A") {
 				return ErrInvalid
 			}
 			r.Content = ip.String()
@@ -133,7 +135,7 @@ func validDocument(doc *Document) error {
 		}
 		return a.Name < b.Name
 	})
-	return nil
+	return validateAutomation(doc)
 }
 
 func validTTL(provider string, ttl int) bool {

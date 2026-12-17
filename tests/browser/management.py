@@ -1,6 +1,7 @@
 """Exercise ordinary administration through the real configuration UI."""
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -24,7 +25,11 @@ def capture(page, name):
         page.screenshot(path=str(Path(output)/(name + ".png")), full_page=True)
 
 with sync_playwright() as driver:
-    browser = driver.chromium.launch(args=["--host-resolver-rules=MAP pmr-insecure.test 127.0.0.1", "--no-proxy-server"])
+    if os.environ.get("MANAGEMENT_BROWSER") == "firefox":
+        browser = driver.firefox.launch(firefox_user_prefs={"network.dns.localDomains": "pmr-insecure.test",
+                                                           "network.proxy.type": 0})
+    else:
+        browser = driver.chromium.launch(args=["--host-resolver-rules=MAP pmr-insecure.test 127.0.0.1", "--no-proxy-server"])
     page = browser.new_page(viewport={"width":1440,"height":1000})
     page.set_default_timeout(7000)
     errors = []
@@ -35,7 +40,7 @@ with sync_playwright() as driver:
     expect(page.locator('[name="bootstrap_token"]')).to_be_disabled()
     expect(page.locator("#credential-context-note")).to_be_visible()
     page.locator("#setup-next").click()
-    expect(page.locator("#configuration-feedback")).to_contain_text("HTTPS or from a loopback")
+    expect(page.locator("#configuration-feedback")).to_contain_text(re.compile(r"HTTPS or (?:from a )?loopback"))
     page.goto(bootstrap + "/setup")
     expect(page.locator("h1")).to_have_text("Initial setup")
     page.locator("#theme-toggle").select_option("dark")
@@ -181,9 +186,56 @@ with sync_playwright() as driver:
     page.locator("#dns-save").click()
     expect(page.locator("main")).to_contain_text("Synchronization pending")
     assert "synthetic-cloudflare-token" not in page.content()
+    expect(page.locator('#dns-form [name="token"]')).to_have_value("")
     page.locator("#dns-sync").click()
     expect(page.locator("main")).to_contain_text("Synchronization matched")
+    account = page.locator("#dns-account-form")
+    page.locator("#dns-account-editor summary").click()
+    account.locator('[name="provider"]').select_option("domeneshop")
+    account.locator('[name="label"]').fill("Domeneshop fixture")
+    account.locator('[name="token"]').fill("synthetic-domeneshop-token")
+    account.locator('[name="secret"]').fill("synthetic-domeneshop-secret")
+    page.locator("#dns-account-test").click()
+    expect(page.locator("#dns-accounts-feedback")).to_contain_text("Domeneshop connection succeeded")
+    account.get_by_role("button", name="Save account").click()
+    expect(page.locator("#dns-accounts")).to_contain_text("Domeneshop fixture")
+    page.get_by_role("button", name="Edit Domeneshop fixture").click()
+    expect(account.locator('[name="secret"]')).to_have_value("")
+    account.locator('[name="token"]').fill("synthetic-domeneshop-token")
+    account.locator('[name="secret"]').fill("synthetic-rotated-secret")
+    account.get_by_role("button", name="Save account").click()
+    expect(page.locator("#dns-accounts-feedback")).to_have_text("Provider account saved.")
+    page.locator("#dns-new-scope").click()
+    page.locator('#dns-form [name="account"]').select_option(label="Domeneshop fixture")
+    page.locator("#dns-test").click()
+    expect(page.locator("#dns-feedback")).to_have_text("Domeneshop connection succeeded.")
+    page.locator("#dns-zones").select_option(label="dome.test")
+    page.locator('#dns-form [name="enabled"]').check()
+    page.locator("#dns-add").click()
+    page.locator('.dns-record [name="name"]').fill("play.dome.test")
+    page.locator('.dns-record [name="type"]').select_option("CNAME")
+    page.locator('.dns-record [name="content"]').fill("ddns.example.test")
+    page.get_by_role("button", name="Preview records", exact=True).click()
+    expect(page.locator("#dns-preview")).to_contain_text("create CNAME play.dome.test")
+    page.locator("#dns-save").click()
+    expect(page.locator("main")).to_contain_text("Synchronization pending")
+    page.locator("#dns-sync").click()
+    expect(page.locator("main")).to_contain_text("Synchronization matched")
+    page.locator("#dns-read").click()
+    expect(page.locator("#dns-live")).to_contain_text("ddns.example.test")
+    page.locator("#dns-search").fill("missing")
+    expect(page.locator("#dns-record-feedback")).to_contain_text("No records match")
+    page.locator("#dns-search").fill("")
     capture(page, "dns-dark")
+    page.locator("#theme-toggle").select_option("light")
+    capture(page,"dns-light")
+    page.set_viewport_size({"width":390,"height":844})
+    capture(page,"dns-mobile")
+    page.set_viewport_size({"width":1440,"height":1000})
+    page.locator("#theme-toggle").select_option("dark")
+    management = page.request.get(operator + "/api/v1/dns/management").text()
+    assert "synthetic-rotated-secret" not in management
+    assert "synthetic-domeneshop-token" not in management
     assert page.request.post(viewer + "/api/v1/dns/reconcile", headers={"X-Pelican-MC-Router-CSRF":"1"}).status == 403
     page.goto(operator + "/dashboard/settings")
     form = page.locator("#configuration-form")

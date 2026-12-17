@@ -46,7 +46,7 @@ func TestProvidersReadOfficialRecordShapes(t *testing.T) {
 			return r.Header.Get("X-API-Key") == "synthetic" && r.Header.Get("X-Secret-API-Key") == "fixture-secret"
 		}},
 		{"godaddy", goDaddyEndpoint, Zone{"example.test", "example.test"}, map[string]string{
-			"GET /v3/domains/domain-names":                   `{"items":[{"domainName":"example.test"}]}`,
+			"GET /v3/domains/domain-names":                   `{"items":[{"domain":"example.test"}]}`,
 			"GET /v3/domains/zones/example.test/dns-records": `{"items":[{"recordId":"opaque_id","name":"play","type":"SRV","service":"_minecraft","protocol":"_tcp","data":"edge.example.test","priority":5,"weight":2,"port":25577,"ttl":600}]}`,
 		}, bearerFixture},
 		{"digitalocean", digitalOceanEndpoint, Zone{"example.test", "example.test"}, map[string]string{
@@ -68,12 +68,12 @@ func TestProvidersReadOfficialRecordShapes(t *testing.T) {
 			"GET /v1/zones/101/rrsets": `{"rrsets":[{"name":"_minecraft._tcp.play","type":"SRV","records":[{"value":"5 2 25577 edge.example.test."}],"ttl":null}]}`,
 		}, bearerFixture},
 		{"ovhcloud", ovhEndpoint, Zone{"example.test", "example.test"}, map[string]string{
-			"GET /v1/auth/time":                         `1800000000`,
+			"GET /1.0/auth/time":                        `1800000000`,
 			"GET /v1/domain/zone":                       `["example.test"]`,
 			"GET /v1/domain/zone/example.test/record":   `[1]`,
 			"GET /v1/domain/zone/example.test/record/1": `{"id":1,"zone":"example.test","subDomain":"_minecraft._tcp.play","fieldType":"SRV","target":"5 2 25577 edge.example.test.","ttl":600}`,
 		}, func(r *http.Request) bool {
-			return r.URL.Path == "/v1/auth/time" || r.Header.Get("X-Ovh-Application") == "synthetic" && r.Header.Get("X-Ovh-Consumer") == "fixture-user" && strings.HasPrefix(r.Header.Get("X-Ovh-Signature"), "$1$")
+			return r.URL.Path == "/1.0/auth/time" || r.Header.Get("X-Ovh-Application") == "synthetic" && r.Header.Get("X-Ovh-Consumer") == "fixture-user" && strings.HasPrefix(r.Header.Get("X-Ovh-Signature"), "$1$")
 		}},
 	}
 	for _, tc := range tests {
@@ -112,5 +112,66 @@ func TestProviderPaginationCannotRedirectSecrets(t *testing.T) {
 	}
 	if rate := retryAfter("900000"); rate.wait != 15*time.Minute {
 		t.Fatal("provider retry deadline escaped the bound")
+	}
+}
+
+func TestIDProvidersMutateOnlyReviewedRecord(t *testing.T) {
+	for _, name := range []string{Porkbun, GoDaddy, DigitalOcean} {
+		t.Run(name, func(t *testing.T) {
+			zone := Zone{ID: "example.test", Name: "example.test"}
+			id := "45"
+			root := "/v2/domains/example.test/records"
+			if name == GoDaddy {
+				id = "id_45"
+				root = "/v3/domains/zones/example.test/dns-records"
+			}
+			if name == Porkbun {
+				root = "/api/json/v3/dns"
+			}
+			before := Record{ID: id, Name: "play.example.test", TTL: 600, Type: "A", Content: "192.0.2.80"}
+			desired := before
+			desired.Content = "192.0.2.81"
+			current := before.Content
+			writes := 0
+			policy := func(_ context.Context, _ string) (http.RoundTripper, error) {
+				return roundTrip(func(req *http.Request) (*http.Response, error) {
+					path := req.URL.Path
+					if name == DigitalOcean && path == root && req.Method == http.MethodGet {
+						return fixtureResponse(200, `{"domain_records":[{"id":45,"name":"play","ttl":600,"type":"A","data":"`+current+`"}]}`), nil
+					}
+					if name == GoDaddy && path == root && req.Method == http.MethodGet {
+						return fixtureResponse(200, `{"items":[{"recordId":"id_45","name":"play","ttl":600,"type":"A","data":"`+current+`"}]}`), nil
+					}
+					if name == Porkbun && path == root+"/retrieve/example.test" {
+						return fixtureResponse(200, `{"status":"SUCCESS","records":[{"id":"45","name":"play.example.test","ttl":600,"type":"A","content":"`+current+`","prio":"0"}]}`), nil
+					}
+					writes++
+					if name == Porkbun {
+						if path != root+"/edit/example.test/"+id && path != root+"/delete/example.test/"+id {
+							t.Fatal("Porkbun write exceeded desired record")
+						}
+						return fixtureResponse(200, `{"status":"SUCCESS"}`), nil
+					}
+					if path != root+"/"+id {
+						t.Fatal("write exceeded the individual record")
+					}
+					if name == GoDaddy && req.Header.Get("Idempotency-Key") == "" {
+						t.Fatal("GoDaddy mutation lacks idempotency header")
+					}
+					return fixtureResponse(204, ""), nil
+				}), nil
+			}
+			p, err := Factories(policy)[name](t.Context(), Credential{Token: "fixture-token", Secret: "fixture-secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := p.Update(t.Context(), zone, before, desired); err != nil || writes != 1 {
+				t.Fatal("owned update failed", err)
+			}
+			current = "192.0.2.82"
+			if err := p.Delete(t.Context(), zone, before); !errors.Is(err, ErrConflict) || writes != 1 {
+				t.Fatal("foreign-edited record was not protected", err)
+			}
+		})
 	}
 }

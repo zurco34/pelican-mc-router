@@ -81,7 +81,7 @@ func TestExpandedManagementReadBoundaries(t *testing.T) {
 	for _, path := range []string{
 		"/dashboard/panels", "/dashboard/public-status", "/dashboard/monitoring",
 		"/dashboard/notifications", "/dashboard/dns", "/api/v1/panels", "/api/v1/public-status",
-		"/api/v1/monitoring/history", "/api/v1/notifications", "/api/v1/dns", "/api/v1/dns/management",
+		"/api/v1/monitoring/history", "/api/v1/notifications", "/api/v1/dns", "/api/v1/dns/management", "/api/v1/dns/records",
 	} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()

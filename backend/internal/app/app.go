@@ -266,7 +266,8 @@ func Run(ctx context.Context) error {
 		}
 		dnsTransport = pelican.PinnedTransport(policy)
 	}
-	dnsService := dnsmanagement.New(db, vault, dnsmanagement.Factories(dnsTransport))
+	dnsService := dnsmanagement.New(db, vault, dnsmanagement.Factories(dnsTransport)).
+		WithAutomation(dnsRouteSource(refresher), dnsAddressFile(cfg.DNSAutomation.PublicIPFile))
 	apiServer.WithDNS(dnsService)
 	publicPage := publicstatus.New(db, publicStatusSource(refresher, monitor))
 	apiServer.WithPublicStatus(publicPage)

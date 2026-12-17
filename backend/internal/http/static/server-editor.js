@@ -71,7 +71,7 @@
     fieldset.disabled = true;
     status.textContent = "Loading server configuration…";
     try {
-      const response = await fetch(endpoint, { mode: "same-origin", redirect: "error" });
+      const response = await fetch(endpoint, { mode: "same-origin", referrerPolicy: "same-origin", redirect: "error" });
       if (!response.ok) throw new Error();
       const data = await response.json();
       configurations = new Map(data.configurations.map(item => [item.id, item]));
@@ -135,6 +135,7 @@
       const response = await fetch(path, {
         method: id && !previewing ? "PUT" : "POST",
         mode: "same-origin",
+        referrerPolicy: "same-origin",
         redirect: "error",
         headers,
         body

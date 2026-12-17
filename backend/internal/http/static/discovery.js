@@ -30,7 +30,7 @@
     result.textContent = "Saving discovery rules…";
     try {
       const response = await fetch("/api/v1/discovery/settings", {
-        method: "PUT", mode: "same-origin", redirect: "error",
+        method: "PUT", mode: "same-origin", referrerPolicy: "same-origin", redirect: "error",
         headers: { "Content-Type": "application/json", "X-Pelican-MC-Router-CSRF": "1" },
         body: JSON.stringify({ revision: Number(form.dataset.revision), egg_ids: eggIDs, node_fallbacks: nodes })
       });
@@ -47,7 +47,7 @@
     result.textContent = "Running discovery…";
     try {
       const response = await fetch("/api/v1/dashboard/reconcile", {
-        method: "POST", mode: "same-origin", redirect: "error",
+        method: "POST", mode: "same-origin", referrerPolicy: "same-origin", redirect: "error",
         headers: { "X-Pelican-MC-Router-CSRF": "1" }
       });
       if (response.status === 401 || response.status === 403) {result.textContent = "Operator access required."; return;}

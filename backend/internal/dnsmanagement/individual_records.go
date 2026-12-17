@@ -72,7 +72,7 @@ func (api individualRecords) Zones(ctx context.Context) ([]Zone, error) {
 		if api.godaddy {
 			var result struct {
 				Items []struct {
-					Name string `json:"domainName"`
+					Name string `json:"domain"`
 				} `json:"items"`
 				Links []godaddyLink `json:"links"`
 			}

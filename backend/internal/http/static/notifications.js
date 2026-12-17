@@ -10,7 +10,7 @@
       group.disabled = true;
       try {
         const response = await fetch(path, {
-          method, mode: "same-origin", redirect: "error",
+          method, mode: "same-origin", referrerPolicy: "same-origin", redirect: "error",
           headers: {"Content-Type":"application/json","X-Pelican-MC-Router-CSRF":"1"},
           body: body ? JSON.stringify(body) : undefined
         });
