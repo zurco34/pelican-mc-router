@@ -3,6 +3,7 @@ package dnsmanagement
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -32,9 +33,15 @@ type AccountChange struct {
 }
 
 type Activity struct {
-	Scope     string    `json:"scope"`
-	Outcome   string    `json:"outcome"`
-	CheckedAt time.Time `json:"checked_at"`
+	Provider  string          `json:"provider,omitempty"`
+	Hostname  string          `json:"hostname,omitempty"`
+	Type      string          `json:"record_type,omitempty"`
+	Operation string          `json:"operation,omitempty"`
+	Before    json.RawMessage `json:"before,omitempty"`
+	After     json.RawMessage `json:"after,omitempty"`
+	Scope     string          `json:"scope"`
+	Outcome   string          `json:"outcome"`
+	CheckedAt time.Time       `json:"checked_at"`
 }
 
 func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
@@ -82,23 +89,24 @@ func (s *Service) accountStored(ctx context.Context, account string) (stored, er
 }
 
 func (s *Service) SaveAccount(ctx context.Context, change AccountChange) (Account, error) {
-	if err := s.enter(ctx); err != nil {
-		return Account{}, err
-	}
-	defer s.leave()
 	change.Label = strings.TrimSpace(change.Label)
 	if !validProvider(change.Provider) || !validCredential(change.Provider, change.Credential) ||
 		!validScope(change.ID) || change.Label == "" || len(change.Label) > 80 || strings.IndexFunc(change.Label, unicode.IsControl) >= 0 {
 		return Account{}, ErrInvalid
 	}
-	var current stored
 	creating := change.ID == ""
+	accountKey := change.ID
 	if creating {
-		var count int
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM dns_accounts`).Scan(&count); err != nil {
-			return Account{}, err
-		}
-		if count >= 16 || change.Revision != 0 || change.Credential == (Credential{}) {
+		accountKey = "new:" + change.Provider
+	}
+	unlock, err := s.lockAccounts(ctx, accountKey)
+	if err != nil {
+		return Account{}, err
+	}
+	defer unlock()
+	var current stored
+	if creating {
+		if change.Revision != 0 || change.Credential == (Credential{}) {
 			return Account{}, ErrInvalid
 		}
 		id, err := uuid.NewRandom()
@@ -106,7 +114,7 @@ func (s *Service) SaveAccount(ctx context.Context, change AccountChange) (Accoun
 			return Account{}, err
 		}
 		change.ID = id.String()
-		current.Account = defaultScope
+		current.Account = accountKey
 	} else {
 		var err error
 		current, err = s.accountStored(ctx, change.ID)
@@ -154,7 +162,20 @@ func (s *Service) SaveAccount(ctx context.Context, change AccountChange) (Accoun
 			return Account{}, err
 		}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO dns_accounts (id,provider,label,credential,enabled,revision,checked_at) VALUES(?,?,?,?,?,?,?)
+	if err := s.lockSettings(ctx); err != nil {
+		return Account{}, err
+	}
+	defer s.unlockSettings()
+	if creating {
+		var count int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM dns_accounts`).Scan(&count); err != nil {
+			return Account{}, err
+		}
+		if count >= 16 {
+			return Account{}, ErrInvalid
+		}
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO dns_accounts (id,provider,label,credential,enabled,revision,checked_at) VALUES(?,?,?,?,?,?,?)
  ON CONFLICT(id) DO UPDATE SET label=excluded.label,credential=excluded.credential,enabled=excluded.enabled,revision=excluded.revision,
  checked_at=max(dns_accounts.checked_at,excluded.checked_at)`,
 		change.ID, change.Provider, change.Label, current.ciphertext, change.Enabled, change.Revision+1, checked)
@@ -177,17 +198,17 @@ func (s *Service) RemoveAccount(ctx context.Context, id string, revision int64) 
 	if !validScope(id) || id == "" || id == defaultScope {
 		return ErrInvalid
 	}
-	if err := s.enter(ctx); err != nil {
+	unlock, err := s.lockAccounts(ctx, id)
+	if err != nil {
 		return err
 	}
-	defer s.leave()
+	defer unlock()
 	result, err := s.db.ExecContext(ctx, `DELETE FROM dns_accounts WHERE id=? AND revision=? AND
  NOT EXISTS(SELECT 1 FROM dns_scopes WHERE account=?)`, id, revision, id)
 	if err := changedOne(result, err); err != nil {
 		return err
 	}
-	delete(s.blockedUntil, id)
-	delete(s.backoff, id)
+	s.limit(id, nil)
 	return nil
 }
 
@@ -195,12 +216,18 @@ func (s *Service) RemoveScope(ctx context.Context, id string, revision int64) er
 	if !validScope(id) || id == "" || id == defaultScope {
 		return ErrInvalid
 	}
-	if err := s.enter(ctx); err != nil {
+	_, unlock, err := s.lockScope(ctx, id)
+	if err != nil {
 		return err
 	}
-	defer s.leave()
+	defer unlock()
+	if err := s.lockSettings(ctx); err != nil {
+		return err
+	}
+	defer s.unlockSettings()
 	result, err := s.db.ExecContext(ctx, `DELETE FROM dns_scopes WHERE id=? AND revision=? AND state='disabled' AND
- NOT EXISTS(SELECT 1 FROM dns_owned_records WHERE scope=?)`, id, revision, id)
+ NOT EXISTS(SELECT 1 FROM dns_owned_records WHERE scope=?) AND
+ NOT EXISTS(SELECT 1 FROM dns_pending_operations WHERE scope=?)`, id, revision, id, id)
 	return changedOne(result, err)
 }
 
@@ -263,14 +290,15 @@ func (s *Service) report(ctx context.Context, scope, account, state string) erro
 	if _, err := tx.ExecContext(ctx, `INSERT INTO dns_activity (scope,outcome,happened_at) VALUES(?,?,?)`, scope, state, at); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM dns_activity WHERE sequence <= (SELECT max(sequence)-256 FROM dns_activity)`); err != nil {
+	if _, err := tx.ExecContext(ctx, trimActivity); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 func (s *Service) Activity(ctx context.Context) ([]Activity, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT scope,outcome,happened_at FROM dns_activity ORDER BY sequence DESC LIMIT 50`)
+	rows, err := s.db.QueryContext(ctx, `SELECT scope,outcome,happened_at,provider,hostname,record_type,operation,before_value,after_value
+ FROM dns_activity ORDER BY sequence DESC LIMIT 50`)
 	if err != nil {
 		return nil, err
 	}
@@ -279,10 +307,12 @@ func (s *Service) Activity(ctx context.Context) ([]Activity, error) {
 	for rows.Next() {
 		var item Activity
 		var at int64
-		if err := rows.Scan(&item.Scope, &item.Outcome, &at); err != nil {
+		var before, after string
+		if err := rows.Scan(&item.Scope, &item.Outcome, &at, &item.Provider, &item.Hostname, &item.Type, &item.Operation, &before, &after); err != nil {
 			return nil, err
 		}
 		item.CheckedAt = time.Unix(at, 0).UTC()
+		item.Before, item.After = json.RawMessage(before), json.RawMessage(after)
 		result = append(result, item)
 	}
 	return result, rows.Err()

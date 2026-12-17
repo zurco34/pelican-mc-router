@@ -2,6 +2,7 @@ package dnsmanagement
 
 import (
 	"context"
+	"net/url"
 	"regexp"
 
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -68,15 +69,45 @@ const (
 
 var safePathID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,253}$`)
 
+type TTLPolicy struct {
+	Minimum   int `json:"minimum"`
+	Maximum   int `json:"maximum"`
+	Step      int `json:"step"`
+	Default   int `json:"default"`
+	Automatic int `json:"automatic,omitempty"`
+}
+
+func ttlPolicy(provider string) TTLPolicy {
+	policy := TTLPolicy{Minimum: 60, Maximum: 86400, Step: 1, Default: 300}
+	switch provider {
+	case Cloudflare:
+		policy.Automatic = 1
+	case Domeneshop:
+		policy.Maximum, policy.Step = 604800, 60
+	case GoDaddy, Porkbun:
+		policy.Minimum, policy.Default = 600, 600
+	case DigitalOcean:
+		policy.Minimum = 30
+	}
+	return policy
+}
+
+func (p TTLPolicy) valid(ttl int) bool {
+	return p.Automatic != 0 && ttl == p.Automatic ||
+		ttl >= p.Minimum && ttl <= p.Maximum && (ttl-p.Minimum)%p.Step == 0
+}
+
 // Capabilities describes the operations offered by a provider adapter.
 type Capabilities struct {
-	Provider string   `json:"provider"`
-	Name     string   `json:"name"`
-	Secret   bool     `json:"secret_required"`
-	Account  bool     `json:"account_required"`
-	ClientIP bool     `json:"client_ip_required"`
-	Writable bool     `json:"writable"`
-	Types    []string `json:"record_types"`
+	TTL      TTLPolicy `json:"ttl"`
+	APIHosts []string  `json:"api_hosts"`
+	Provider string    `json:"provider"`
+	Name     string    `json:"name"`
+	Secret   bool      `json:"secret_required"`
+	Account  bool      `json:"account_required"`
+	ClientIP bool      `json:"client_ip_required"`
+	Writable bool      `json:"writable"`
+	Types    []string  `json:"record_types"`
 }
 
 func capability(name string) (Capabilities, bool) {
@@ -113,14 +144,47 @@ func capability(name string) (Capabilities, bool) {
 func dnsRecordTypes() []string { return []string{"A", "AAAA", "CNAME", "SRV"} }
 
 func (s *Service) Capabilities() []Capabilities {
-	output := []Capabilities{}
+	output := make([]Capabilities, 0, len(providerNames))
 	for _, name := range providerNames {
-		if s.providers[name] != nil {
-			entry, _ := capability(name)
-			output = append(output, entry)
+		entry, _ := capability(name)
+		entry.TTL = ttlPolicy(name)
+		for _, endpoint := range providerEndpoints(name) {
+			u, _ := url.Parse(endpoint)
+			entry.APIHosts = append(entry.APIHosts, u.Hostname())
 		}
+		output = append(output, entry)
 	}
 	return output
+}
+
+func providerEndpoints(name string) []string {
+	switch name {
+	case Cloudflare:
+		return []string{cloudflareEndpoint}
+	case Domeneshop:
+		return []string{domeneshopEndpoint}
+	case Porkbun:
+		return []string{porkbunEndpoint}
+	case GoDaddy:
+		return []string{goDaddyEndpoint}
+	case Namecheap:
+		return []string{namecheapEndpoint}
+	case DigitalOcean:
+		return []string{digitalOceanEndpoint}
+	case Hetzner:
+		return []string{hetznerEndpoint}
+	case OVHcloud:
+		return []string{ovhEndpoint}
+	case DeSEC:
+		return []string{deSECEndpoint}
+	case Route53:
+		return []string{route53Endpoint}
+	case GoogleDNS:
+		return []string{googleDNSEndpoint, googleOAuthEndpoint}
+	case AzureDNS:
+		return []string{azureEndpoint, azureTokenEndpoint}
+	}
+	return nil
 }
 
 var providerNames = [...]string{Cloudflare, Domeneshop, Porkbun, GoDaddy, Namecheap, DigitalOcean, Hetzner, OVHcloud, DeSEC, Route53, GoogleDNS, AzureDNS}

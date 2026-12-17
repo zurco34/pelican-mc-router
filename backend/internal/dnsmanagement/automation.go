@@ -175,7 +175,7 @@ func (s *Service) expanded(ctx context.Context, doc Document) (Document, map[rec
 			}
 			servers[k] = route.ServerID
 			records = append(records, r)
-			if len(records) > 64 {
+			if len(records) > doc.recordLimit() {
 				return Document{}, nil, ErrInvalid
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	"github.com/zurco34/pelican-mc-router/internal/runtime"
 )
 
@@ -110,6 +111,8 @@ func TestExpandedManagementMutationBoundaries(t *testing.T) {
 		{http.MethodPost, "/api/v1/dns/preview"},
 		{http.MethodPost, "/api/v1/dns/test"},
 		{http.MethodPost, "/api/v1/dns/reconcile"},
+		{http.MethodPost, "/api/v1/dns/recovery/clear"},
+		{http.MethodPost, "/api/v1/dns/resolve"},
 		{http.MethodPut, "/api/v1/dns/accounts"},
 		{http.MethodDelete, "/api/v1/dns/accounts"},
 		{http.MethodDelete, "/api/v1/dns/scopes"},
@@ -143,5 +146,26 @@ func TestExpandedManagementMutationBoundaries(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDNSPreviewWithoutKeyringReturnsControlledError(t *testing.T) {
+	s := NewServer(runtime.New(), &fakeSetupService{}, runtime.NewReconciliationTracker(), http.NotFoundHandler()).
+		WithManagementAuthorization(fakeDashboardAuthorizer{}).WithDNS(dnsmanagement.New(nil, nil, nil))
+	for _, test := range []struct {
+		body   string
+		status int
+	}{
+		{`{"api_token":"fixture-key","records":[]}`, http.StatusBadRequest},
+		{`{"api_token":"fixture-key","records":[],"zone_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","zone_name":"example.test"}`, http.StatusServiceUnavailable},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "https://router.example.test/api/v1/dns/preview", strings.NewReader(test.body))
+		req.Header.Set("Origin", "https://router.example.test")
+		req.Header.Set(dashboardCSRFHeader, "1")
+		result := httptest.NewRecorder()
+		s.Router().ServeHTTP(result, req)
+		if result.Code != test.status || strings.Contains(result.Body.String(), "fixture-key") {
+			t.Fatalf("expected secure status %d, got %d", test.status, result.Code)
+		}
 	}
 }

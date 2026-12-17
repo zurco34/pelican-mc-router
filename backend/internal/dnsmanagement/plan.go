@@ -44,16 +44,20 @@ func validID(provider, value string) bool {
 	}
 }
 
+const defaultRecordLimit = 64
+const maxRecordLimit = 256
+
 type Document struct {
-	Default    bool        `json:"default_domain,omitempty"`
-	Automation *Automation `json:"automation,omitempty"`
-	Scope      string      `json:"scope,omitempty"`
-	Account    string      `json:"account,omitempty"`
-	Provider   string      `json:"provider,omitempty"`
-	Enabled    bool        `json:"enabled"`
-	ZoneID     string      `json:"zone_id"`
-	ZoneName   string      `json:"zone_name"`
-	Records    []Record    `json:"records"`
+	RecordLimit int         `json:"record_limit,omitempty"`
+	Default     bool        `json:"default_domain,omitempty"`
+	Automation  *Automation `json:"automation,omitempty"`
+	Scope       string      `json:"scope,omitempty"`
+	Account     string      `json:"account,omitempty"`
+	Provider    string      `json:"provider,omitempty"`
+	Enabled     bool        `json:"enabled"`
+	ZoneID      string      `json:"zone_id"`
+	ZoneName    string      `json:"zone_name"`
+	Records     []Record    `json:"records"`
 }
 
 type Operation struct {
@@ -73,7 +77,7 @@ func validDocument(doc *Document) error {
 	doc.Provider = providerName(doc.Provider)
 	doc.ZoneName = normalized(doc.ZoneName)
 	abilities, known := capability(doc.Provider)
-	if !known || !validScope(doc.Scope) || !validScope(doc.Account) || len(doc.Records) > 64 || doc.Records == nil || (!abilities.Writable && (doc.Enabled || doc.Automation != nil)) {
+	if !known || !validScope(doc.Scope) || !validScope(doc.Account) || doc.RecordLimit < 0 || doc.RecordLimit > maxRecordLimit || len(doc.Records) > doc.recordLimit() || doc.Records == nil || (!abilities.Writable && (doc.Enabled || doc.Automation != nil)) {
 		return ErrInvalid
 	}
 	if doc.ZoneID == "" && !doc.Enabled && len(doc.Records) == 0 && !doc.Default && doc.Automation == nil {
@@ -138,23 +142,14 @@ func validDocument(doc *Document) error {
 	return validateAutomation(doc)
 }
 
-func validTTL(provider string, ttl int) bool {
-	if provider == Domeneshop {
-		return ttl >= 60 && ttl <= 604800 && ttl%60 == 0
+func (d Document) recordLimit() int {
+	if d.RecordLimit == 0 {
+		return defaultRecordLimit
 	}
-	switch provider {
-	case Cloudflare:
-		return ttl == 1 || ttl >= 60 && ttl <= 86400
-	case GoDaddy:
-		return ttl >= 600 && ttl <= 86400
-	case Porkbun:
-		return ttl >= 600 && ttl <= 86400
-	case DigitalOcean:
-		return ttl >= 30 && ttl <= 86400
-	default:
-		return ttl >= 60 && ttl <= 86400
-	}
+	return d.RecordLimit
 }
+
+func validTTL(provider string, ttl int) bool { return ttlPolicy(provider).valid(ttl) }
 
 func sameRecord(a, b Record) bool {
 	if a.Name != b.Name || a.Type != b.Type || a.TTL != b.TTL || (a.Proxied != nil && *a.Proxied) {
@@ -227,6 +222,9 @@ func plan(doc Document, records []Record, owned map[recordKey]ownedRecord, marke
 			}
 		} else if len(candidates) > 0 || doc.Provider != Cloudflare && tracked && (entry.id == "" || moved(key(r), entry)) {
 			action = "conflict"
+			if len(candidates) > 0 {
+				current = &candidates[0]
+			}
 		}
 		operations = append(operations, Operation{Action: action, Record: r, Current: current})
 	}

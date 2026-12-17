@@ -199,6 +199,8 @@ func (s *Server) Router() http.Handler {
 	router.Post("/api/v1/dns/preview", s.managementOperator(s.changeDNS("preview")))
 	router.Post("/api/v1/dns/test", s.managementOperator(s.changeDNS("test")))
 	router.Post("/api/v1/dns/reconcile", s.managementOperator(s.changeDNS("reconcile")))
+	router.Post("/api/v1/dns/recovery/clear", s.managementOperator(s.changeDNS("clear-operation")))
+	router.Post("/api/v1/dns/resolve", s.managementOperator(s.changeDNS("resolve")))
 	router.Get("/api/v1/dns/management", s.managementViewer(s.readDNSManagement))
 	router.Get("/api/v1/dns/records", s.managementViewer(s.readDNSRecords))
 	router.Put("/api/v1/dns/accounts", s.managementOperator(s.changeDNS("account")))

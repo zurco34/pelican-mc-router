@@ -77,11 +77,49 @@
     return catalog.scopes.find(item => item.scope === id) || savedDefault();
   }
 
+  function providerForForm() {
+    const f = form.elements;
+    const account = catalog.accounts.find(item => item.id === f.account.value);
+    return selected.scope === "default" && f.account.value === "default" ? f.provider.value : account?.provider;
+  }
+
+  function ttlPolicy() {
+    return provider(providerForForm())?.ttl || {minimum:60, maximum:86400, step:1, default:300};
+  }
+
+  function applyTTL(input) {
+    const policy = ttlPolicy();
+    input.min = policy.automatic || policy.minimum;
+    input.max = policy.maximum;
+    input.step = policy.automatic ? 1 : policy.step;
+    const increments = policy.step > 1 ? " in increments of " + policy.step : "";
+    const label = "Enter " + policy.minimum + " to " + policy.maximum + " seconds" + increments +
+      (policy.automatic ? ", or " + policy.automatic + " for automatic TTL." : ".");
+    input.title = label;
+    const valid = input.value === "" || input.valueAsNumber === policy.automatic ||
+      input.valueAsNumber >= policy.minimum && input.valueAsNumber <= policy.maximum &&
+      (input.valueAsNumber - policy.minimum) % policy.step === 0;
+    input.setCustomValidity(valid ? "" : label);
+  }
+
+  function describeValue(record) {
+    if (!record) return "—";
+    const data = record.data;
+    const value = data ? data.target + ":" + data.port + " · priority " + data.priority + " · weight " + data.weight : record.content;
+    return value ? value + " · TTL " + record.ttl : "—";
+  }
+
   function resetRecords() {
     liveRows = [];
     get("dns-live").hidden = true;
     get("dns-live-records").replaceChildren();
     readRecords.disabled = !selected?.zone_id;
+    const resolve = get("dns-resolve");
+    if (resolve) {
+      resolve.disabled = !selected?.zone_id;
+      get("dns-resolve-feedback").textContent = "";
+      get("dns-resolve-results").replaceChildren();
+    }
     recordFeedback.textContent = readRecords.disabled
       ? "Select a configured domain to compare provider records with desired configuration."
       : "Read the provider to check ownership and synchronization.";
@@ -97,7 +135,28 @@
       const destination = item.data ? item.data.target + ":" + item.data.port : (item.content || "—");
       if (kind && item.type !== kind || status && item.status !== status ||
           query && !(item.name + " " + destination).toLowerCase().includes(query)) continue;
-      row(body, [item.name, item.type, destination, String(item.ttl), providerName(selected.provider), item.server_id || "—", stateName(item.status)]);
+      const tr = row(body, [item.name, item.type, destination, item.ttl ? String(item.ttl) : "—", providerName(selected.provider), item.server_id || "—", stateName(item.status)]);
+      if (canConfigure) {
+        const recovery = tr.insertCell();
+        recovery.dataset.label = "Recovery";
+        if (item.can_clear) {
+          button(recovery, "Clear intent", "Clear unresolved DNS operation for " + item.name, async () => {
+            if (!confirm("Clear the saved intent for " + item.name + "? Check the provider console first. The router will read the zone again before clearing local state.")) return;
+            const scope = selected;
+            await run(null, recordFeedback, async () => {
+              await request("/recovery/clear","POST",{scope:scope.scope, name:item.name, type:item.type, revision:scope.revision});
+              const result = await request("/records?scope=" + encodeURIComponent(scope.scope));
+              if (scope === selected) {
+                liveRows = result.records;
+                renderRows();
+                recordFeedback.textContent = "Unresolved DNS operation cleared.";
+              }
+            });
+          });
+        } else if (item.status === "uncertain" || item.status === "verification_pending") {
+          recovery.textContent = "Inspect the provider. Remove an absent record from desired configuration, or pause the zone to retain an unchanged owned record.";
+        }
+      }
     }
     get("dns-live").hidden = false;
     recordFeedback.textContent = body.rows.length
@@ -144,14 +203,15 @@
   }
 
   function applyProviderControls() {
-    const account = catalog.accounts.find(item => item.id === form.elements.account.value);
-    const name = account?.provider || form.elements.provider.value;
+    const name = providerForForm();
     const capability = provider(name);
     const writable = capability?.writable === true;
     form.elements.enabled.disabled = !writable;
     get("dns-add").disabled = !writable;
     get("dns-legacy-credential").hidden = selected.scope !== "default" || form.elements.account.value !== "default";
     updateLegacyProvider();
+    applyTTL(form.elements.ingress_ttl);
+    for (const fieldset of desiredTable.children) applyTTL(fieldset.elements.ttl);
   }
 
   function setScope(scope) {
@@ -175,7 +235,8 @@
     f.ipv6.value = automation.ipv6 || "";
     f.ingress_target.value = automation.target || "";
     f.public_port.value = automation.public_port || 25565;
-    f.ingress_ttl.value = automation.ttl || 600;
+    f.record_limit.value = scope.record_limit || 64;
+    f.ingress_ttl.value = automation.ttl ?? ttlPolicy().default;
     f.only_servers.value = (automation.only_servers || []).join(", ");
     f.excluded_servers.value = (automation.excluded_servers || []).join(", ");
     applyIngressControls();
@@ -192,6 +253,13 @@
 
   function renderCatalog() {
     accountsTable.replaceChildren();
+    const hosts = get("dns-provider-hosts");
+    hosts.replaceChildren();
+    for (const item of catalog.providers) {
+      const li = document.createElement("li");
+      li.textContent = item.name + " · " + item.api_hosts.join(", ");
+      hosts.append(li);
+    }
     for (const item of catalog.accounts) {
       const tr = row(accountsTable, [item.label, providerName(item.provider), item.enabled ? "Enabled" : "Disabled", time(item.checked_at)]);
       if (!canConfigure) continue;
@@ -216,7 +284,9 @@
     activity.replaceChildren();
     for (const item of catalog.activity) {
       const li = document.createElement("li");
-      li.textContent = scopeName(item.scope) + " · " + stateName(item.outcome) + " · " + time(item.checked_at);
+      const record = item.hostname ? item.hostname + " " + item.record_type + " · " + providerName(item.provider) + " · " +
+        describeValue(item.before) + " → " + describeValue(item.after) + " · " : "";
+      li.textContent = scopeName(item.scope) + " · " + record + stateName(item.outcome) + " · " + time(item.checked_at);
       activity.append(li);
     }
     if (!activity.children.length) {
@@ -323,8 +393,12 @@
     accountFields();
   }
 
-  function addRecord(record = {type:"A",name:"",content:"",ttl:300}) {
-    if (desiredTable.children.length >= 64) return;
+  function addRecord(record = {type:"A",name:"",content:"",ttl:ttlPolicy().default}) {
+    const limit = Number(form.elements.record_limit.value);
+    if (!form.elements.record_limit.reportValidity() || desiredTable.children.length >= limit) {
+      if (desiredTable.children.length >= limit) feedback.textContent = "Increase the record limit or remove a desired record before adding another.";
+      return;
+    }
     const fieldset = get("dns-row-template").content.firstElementChild.cloneNode(true);
     const values = {...record, ...record.data, content:record.data?.target ?? record.content};
     for (const input of fieldset.querySelectorAll("input, select")) {
@@ -343,6 +417,8 @@
       get("dns-add").focus();
     });
     toggle();
+    applyTTL(fieldset.elements.ttl);
+    fieldset.elements.ttl.addEventListener("input", () => applyTTL(fieldset.elements.ttl));
     desiredTable.append(fieldset);
     return fieldset;
   }
@@ -388,10 +464,6 @@
         feedback.textContent = "Domain removed.";
       });
     });
-    function scopeProvider() {
-      const acct = catalog.accounts.find(item => item.id === f.account.value);
-      return selected.scope === "default" && f.account.value === "default" ? f.provider.value : acct?.provider;
-    }
     function scopeCredentials() {
       return selected.scope === "default" && f.account.value === "default" ? fields(f,false) : {};
     }
@@ -399,11 +471,11 @@
       const ids = value => value.split(",").map(id => id.trim()).filter(Boolean);
       const mode = f.ingress_mode.value;
       return {
-        default_domain:f.default_domain.checked,
+        default_domain:f.default_domain.checked, record_limit:Number(f.record_limit.value),
         automation:mode ? {mode,ipv4:mode === "static" ? f.ipv4.value : "", ipv6:mode === "static" ? f.ipv6.value : "",
           target:f.ingress_target.value.trim(), ttl:Number(f.ingress_ttl.value),public_port:Number(f.public_port.value),
           only_servers:ids(f.only_servers.value), excluded_servers:ids(f.excluded_servers.value)} : undefined,
-        ...scopeCredentials(), scope:selected.scope, account:f.account.value, provider:scopeProvider(),
+        ...scopeCredentials(), scope:selected.scope, account:f.account.value, provider:providerForForm(),
         enabled:f.enabled.checked, zone_id:f.zone_id.value.trim(), zone_name:f.zone_name.value.trim(),
         revision:Number(form.dataset.revision), preview_token:previewToken,
         records:[...desiredTable.children].map(fieldset => {
@@ -421,11 +493,32 @@
     }
     form.addEventListener("input", resetPreview);
     f.ingress_mode.addEventListener("change", applyIngressControls);
+    f.ingress_ttl.addEventListener("input", () => applyTTL(f.ingress_ttl));
+    get("dns-resolve").addEventListener("click", async event => {
+      const scope = selected;
+      const control = event.currentTarget;
+      const output = get("dns-resolve-feedback");
+      const list = get("dns-resolve-results");
+      control.disabled = true;
+      list.replaceChildren();
+      await run(null, output, async () => {
+        const data = await request("/resolve?scope=" + encodeURIComponent(scope.scope), "POST");
+        if (scope !== selected) return;
+        for (const item of data.results) {
+          const li = document.createElement("li");
+          li.textContent = item.name + " " + item.type + " · " + stateName(item.state);
+          list.append(li);
+        }
+        output.textContent = data.results.length ? "Resolver check complete." : "No saved desired records to check.";
+      });
+      control.disabled = !selected.zone_id;
+    });
     for (const input of [f.account, f.provider]) input.addEventListener("change", () => {
       f.token.value = f.secret.value = "";
       f.zone_id.value = f.zone_name.value = "";
       zones.replaceChildren(new Option("Test the connection to list zones", ""));
-      if (!provider(scopeProvider())?.writable) f.enabled.checked = false;
+      if (!provider(providerForForm())?.writable) f.enabled.checked = false;
+      if (!selected.automation) f.ingress_ttl.value = ttlPolicy().default;
       applyProviderControls();
     });
     zones.addEventListener("change", () => {
@@ -439,7 +532,7 @@
       addRecord()?.elements.name.focus();
     });
     get("dns-test").addEventListener("click", () => run(main, feedback, async () => {
-      const name = scopeProvider();
+      const name = providerForForm();
       const data = await request("/test","POST",{...scopeCredentials(), account:f.account.value, provider:name, zone_id:f.zone_id.value.trim()});
       zones.replaceChildren(new Option("Select a zone", ""));
       for (const zone of data.zones) zones.add(new Option(zone.name,zone.id));
@@ -455,7 +548,9 @@
         preview.replaceChildren();
         for (const op of data.operations) {
           const li = document.createElement("li");
-          li.textContent = op.action + " " + op.record.type + " " + op.record.name;
+          const desired = ["delete","forget"].includes(op.action) ? null : op.record;
+          li.textContent = op.action + " " + op.record.type + " " + op.record.name +
+            " · " + describeValue(op.current) + " → " + describeValue(desired);
           preview.append(li);
         }
         if (!data.operations.length) {

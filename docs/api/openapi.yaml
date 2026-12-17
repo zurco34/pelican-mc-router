@@ -545,6 +545,64 @@ paths:
                           properties:
                             status: {type: string}
                             server_id: {type: string}
+                            can_clear: {type: boolean}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/recovery/clear:
+    post:
+      operationId: clearDNSOperation
+      summary: Clear an unresolved operation after checking absence or unchanged ownership in a paused zone
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, name, type, revision]
+              properties:
+                scope: {type: string}
+                name: {type: string}
+                type: {type: string, enum: [A, AAAA, CNAME, SRV]}
+                revision: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204': {description: Local intent cleared without changing provider records}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/resolve:
+    post:
+      operationId: checkDNSResolution
+      summary: Check saved desired records through the controller resolver
+      security: [{oidcBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ManagementCSRF'}
+        - {in: query, name: scope, schema: {type: string, default: default}}
+      responses:
+        '200':
+          description: Resolver observations that are separate from provider API state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, type, state]
+                      properties:
+                        name: {type: string}
+                        type: {type: string}
+                        state: {type: string, enum: [observed, different, missing, unavailable, unchecked]}
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
@@ -1021,7 +1079,7 @@ components:
           type: array
           items:
             type: object
-            required: [provider, name, secret_required, account_required, client_ip_required, writable, record_types]
+            required: [provider, name, secret_required, account_required, client_ip_required, writable, record_types, ttl, api_hosts]
             properties:
               provider: {type: string}
               name: {type: string}
@@ -1030,6 +1088,16 @@ components:
               client_ip_required: {type: boolean}
               writable: {type: boolean}
               record_types: {type: array, items: {type: string}}
+              api_hosts: {type: array, items: {type: string}}
+              ttl:
+                type: object
+                required: [minimum, maximum, step, default]
+                properties:
+                  minimum: {type: integer}
+                  maximum: {type: integer}
+                  step: {type: integer}
+                  default: {type: integer}
+                  automatic: {type: integer}
         accounts: {type: array, items: {$ref: '#/components/schemas/DNSAccount'}}
         scopes: {type: array, items: {$ref: '#/components/schemas/DNSSnapshot'}}
         activity:
@@ -1041,6 +1109,25 @@ components:
               scope: {type: string}
               outcome: {type: string}
               checked_at: {type: string, format: date-time}
+              provider: {type: string}
+              hostname: {type: string}
+              record_type: {type: string}
+              operation: {type: string}
+              before: {$ref: '#/components/schemas/DNSActivityValue'}
+              after: {$ref: '#/components/schemas/DNSActivityValue'}
+    DNSActivityValue:
+      type: object
+      required: [ttl]
+      properties:
+        ttl: {type: integer}
+        content: {type: string}
+        data:
+          type: object
+          properties:
+            priority: {type: integer}
+            weight: {type: integer}
+            port: {type: integer}
+            target: {type: string}
     DNSRecord:
       type: object
       required: [name, type, ttl]
@@ -1060,6 +1147,7 @@ components:
       type: object
       required: [enabled, records]
       properties:
+        record_limit: {type: integer, minimum: 0, maximum: 256, default: 64, description: Zero uses the 64-record default.}
         default_domain: {type: boolean, default: false}
         automation:
           type: object
@@ -1079,7 +1167,7 @@ components:
         enabled: {type: boolean}
         zone_id: {type: string}
         zone_name: {type: string}
-        records: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DNSRecord'}}
+        records: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/DNSRecord'}}
         revision: {type: integer, minimum: 0}
     DNSChange:
       allOf:
@@ -1115,7 +1203,7 @@ components:
           items:
             type: object
             properties:
-              action: {type: string, enum: [create, update, match, delete, forget, conflict]}
+              action: {type: string, enum: [create, update, match, delete, forget, conflict, verify]}
               record: {$ref: '#/components/schemas/DNSRecord'}
               current: {$ref: '#/components/schemas/DNSRecord'}
     NotificationSnapshot:

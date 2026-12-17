@@ -36,6 +36,11 @@
   </details>
   {{end}}
   <p id="dns-accounts-feedback" role="status"></p>
+  <details>
+    <summary>DNS provider network requirements</summary>
+    <p>Authorize the provider hostnames and their required network ranges in the deployment DNS policy. Keep TLS verification enabled.</p>
+    <ul id="dns-provider-hosts"></ul>
+  </details>
 </section>
 <section class="card management-section dns-card">
   <h2>Domains</h2>
@@ -88,6 +93,7 @@
         <p class="muted">Uses configured Minecraft route names in this zone. Enter the public proxy address and port. Fixed and dynamic modes publish A or AAAA records. Wildcard mode uses existing address records and can publish SRV records.</p>
       </details>
       <h3>Desired records</h3>
+      <label>Maximum desired records in this zone <input name="record_limit" type="number" min="1" max="256" required value="64"></label>
       <div id="dns-records"></div>
       <button type="button" id="dns-add">Add record</button>
       <div class="toolbar">
@@ -122,16 +128,25 @@
     <button type="button" id="dns-read" disabled>Read records from provider</button>
     <label>Search records <input id="dns-search" type="search"></label>
     <label>Record type <select id="dns-record-type"><option value="">All types</option><option>A</option><option>AAAA</option><option>CNAME</option><option>SRV</option></select></label>
-    <label>Management status <select id="dns-record-status"><option value="">All statuses</option><option value="managed">Managed</option><option value="external">External</option><option value="unmanaged">Unmanaged</option><option value="missing">Missing</option><option value="conflict">Conflict</option><option value="pending_cleanup">Pending cleanup</option><option value="drift">Drift</option><option value="uncertain">Uncertain</option></select></label>
+    <label>Management status <select id="dns-record-status"><option value="">All statuses</option><option value="managed">Managed</option><option value="external">External</option><option value="unmanaged">Unmanaged</option><option value="missing">Missing</option><option value="conflict">Conflict</option><option value="pending_cleanup">Pending cleanup</option><option value="drift">Drift</option><option value="uncertain">Uncertain</option><option value="verification_pending">Verification pending</option></select></label>
   </div>
   <p id="dns-record-feedback" role="status">Select a configured domain to compare provider records with desired configuration.</p>
   <div class="dns-table">
     <table id="dns-live" hidden>
-      <thead><tr><th scope="col">Hostname</th><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">TTL</th><th scope="col">Provider</th><th scope="col">Minecraft server</th><th scope="col">Status</th></tr></thead>
+      <thead><tr><th scope="col">Hostname</th><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">TTL</th><th scope="col">Provider</th><th scope="col">Minecraft server</th><th scope="col">Status</th>{{if .CanConfigure}}<th scope="col">Recovery</th>{{end}}</tr></thead>
       <tbody id="dns-live-records"></tbody>
     </table>
   </div>
 </section>
+{{if .CanConfigure}}
+<section class="card management-section dns-card">
+  <h2>DNS resolution</h2>
+  <p class="muted">Checks the saved desired records through this controller’s resolver. Cached answers and CNAME chains can differ from provider API readback.</p>
+  <button type="button" id="dns-resolve" disabled>Check DNS resolution</button>
+  <p id="dns-resolve-feedback" role="status"></p>
+  <ul id="dns-resolve-results"></ul>
+</section>
+{{end}}
 <section class="card management-section dns-card">
   <h2>DNS activity</h2>
   <ul id="dns-activity"><li>Loading recent activity…</li></ul>

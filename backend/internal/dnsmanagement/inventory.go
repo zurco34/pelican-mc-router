@@ -10,20 +10,18 @@ type RecordView struct {
 	Record
 	Status   string `json:"status"`
 	ServerID string `json:"server_id,omitempty"`
+	CanClear bool   `json:"can_clear,omitempty"`
 }
 
 func (s *Service) Records(ctx context.Context, scope string) ([]RecordView, error) {
 	if !validScope(scope) {
 		return nil, ErrInvalid
 	}
-	if err := s.enter(ctx); err != nil {
-		return nil, err
-	}
-	defer s.leave()
-	current, err := s.load(ctx, scope)
+	current, unlock, err := s.lockScope(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
+	defer unlock()
 	if current.ZoneID == "" {
 		return []RecordView{}, nil
 	}
@@ -31,9 +29,17 @@ func (s *Service) Records(ctx context.Context, scope string) ([]RecordView, erro
 	if err != nil {
 		return nil, err
 	}
-	observed, err := provider.Records(ctx, Zone{ID: current.ZoneID, Name: current.ZoneName})
+	observed, err := s.observe(ctx, provider, current.Document)
 	if err != nil {
-		return nil, s.limit(current.Account, err)
+		return nil, err
+	}
+	pending, err := s.pending(ctx, current.Scope)
+	if err != nil {
+		return nil, err
+	}
+	waiting := make(map[recordKey]pendingOperation, len(pending))
+	for _, op := range pending {
+		waiting[op.recordKey] = op
 	}
 	owned, err := s.ownership(ctx, current.Document)
 	if err != nil {
@@ -51,7 +57,6 @@ func (s *Service) Records(ctx context.Context, scope string) ([]RecordView, erro
 	}
 	result := make([]RecordView, 0, len(observed)+len(desired))
 	for _, actual := range observed {
-		actual.Name = normalized(actual.Name)
 		k := key(actual)
 		status := "unmanaged"
 		wanted, expected := desired[k]
@@ -73,15 +78,35 @@ func (s *Service) Records(ctx context.Context, scope string) ([]RecordView, erro
 		} else if actual.protected || actual.Type == "CNAME" || actual.Name == "*."+current.ZoneName {
 			status = "external"
 		}
+		canClear := false
+		if op, exists := waiting[k]; exists {
+			status = operationStatus(op)
+			canClear = recoveryMode(current, op, observed, owned) == "preserved"
+			delete(waiting, k)
+		}
 		delete(desired, k)
-		result = append(result, RecordView{Record: publicRecord(actual), Status: status, ServerID: servers[k]})
+		result = append(result, RecordView{Record: publicRecord(actual), Status: status, ServerID: servers[k], CanClear: canClear})
 	}
 	for _, row := range desired {
 		status := "missing"
 		if entry, tracked := owned[key(row)]; tracked && entry.id == "" {
 			status = "uncertain"
 		}
+		if op, exists := waiting[key(row)]; exists {
+			status = operationStatus(op)
+			delete(waiting, key(row))
+		}
 		result = append(result, RecordView{Record: publicRecord(row), Status: status, ServerID: servers[key(row)]})
+	}
+	for _, op := range waiting {
+		record := Record{Name: op.name, Type: op.kind}
+		if op.after != nil {
+			record = *op.after
+		} else if op.before != nil {
+			record = *op.before
+		}
+		canClear := automationErr == nil && names[op.name] == "" && recoveryMode(current, op, observed, owned) == "cleared"
+		result = append(result, RecordView{Record: publicRecord(record), Status: operationStatus(op), CanClear: canClear})
 	}
 	slices.SortStableFunc(result, func(a, b RecordView) int {
 		if order := strings.Compare(a.Name, b.Name); order != 0 {
@@ -100,4 +125,11 @@ func publicRecord(r Record) Record {
 		r.Content, r.Data = "", nil
 	}
 	return r
+}
+
+func operationStatus(op pendingOperation) string {
+	if op.acknowledged {
+		return "verification_pending"
+	}
+	return "uncertain"
 }

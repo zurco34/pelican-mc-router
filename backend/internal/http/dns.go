@@ -24,6 +24,8 @@ type dnsManager interface {
 	SaveAccount(context.Context, dnsmanagement.AccountChange) (dnsmanagement.Account, error)
 	RemoveAccount(context.Context, string, int64) error
 	RemoveScope(context.Context, string, int64) error
+	ClearOperation(context.Context, string, string, string, int64) error
+	CheckResolution(context.Context, string) ([]dnsmanagement.Resolution, error)
 }
 
 func (s *Server) WithDNS(manager dnsManager) *Server { s.dnsManagement = manager; return s }
@@ -48,7 +50,7 @@ func (s *Server) changeDNS(action string) http.HandlerFunc {
 			return
 		}
 		limiter := actioncontrol.ActionDNSPreview
-		if action == "save" || action == "reconcile" || action == "account" || action == "remove-account" || action == "remove-scope" {
+		if action == "save" || action == "reconcile" || action == "account" || action == "remove-account" || action == "remove-scope" || action == "clear-operation" {
 			limiter = actioncontrol.ActionDNSWrite
 		}
 		if !s.allowAction(w, r, limiter) {
@@ -126,6 +128,36 @@ func (s *Server) changeDNS(action string) http.HandlerFunc {
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
+		case "clear-operation":
+			var input struct {
+				Scope    string `json:"scope"`
+				Name     string `json:"name"`
+				Type     string `json:"type"`
+				Revision int64  `json:"revision"`
+			}
+			if !decodeJSON(w, r, &input) {
+				return
+			}
+			if err := s.dnsManagement.ClearOperation(ctx, input.Scope, input.Name, input.Type, input.Revision); err != nil {
+				dnsError(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case "resolve":
+			if r.ContentLength != 0 {
+				writeJSONError(w, 400, "DNS resolution uses saved settings")
+				return
+			}
+			check, cancel := context.WithTimeout(ctx, 12*time.Second)
+			defer cancel()
+			results, err := s.dnsManagement.CheckResolution(check, r.URL.Query().Get("scope"))
+			if err != nil {
+				dnsError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, struct {
+				Results []dnsmanagement.Resolution `json:"results"`
+			}{results})
 		case "reconcile":
 			if r.ContentLength != 0 {
 				writeJSONError(w, 400, "reconciliation uses saved DNS settings")

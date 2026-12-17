@@ -120,6 +120,7 @@ func TestManagementBrowser(t *testing.T) {
 	})
 
 	fakeDNS := &browserDNSProvider{zone: dnsmanagement.Zone{ID: strings.Repeat("a", 32), Name: "example.test"}, id: strings.Repeat("b", 32)}
+	registrar := &browserDNSProvider{zone: dnsmanagement.Zone{ID: "registrar.test", Name: "registrar.test"}, id: "fixture-record-id"}
 	dome := &browserDNSProvider{zone: dnsmanagement.Zone{ID: "3102", Name: "dome.test"}, id: "5402"}
 	dns := dnsmanagement.New(db, vault, map[string]dnsmanagement.ProviderFactory{
 		dnsmanagement.Cloudflare: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
@@ -127,6 +128,12 @@ func TestManagementBrowser(t *testing.T) {
 				return nil, dnsmanagement.ErrUnavailable
 			}
 			return fakeDNS, nil
+		},
+		dnsmanagement.GoDaddy: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
+			if c.Token != "synthetic-registrar-token" {
+				return nil, dnsmanagement.ErrUnavailable
+			}
+			return registrar, nil
 		},
 		dnsmanagement.Domeneshop: func(_ context.Context, c dnsmanagement.Credential) (dnsmanagement.Provider, error) {
 			if c.Token != "synthetic-domeneshop-token" || (c.Secret != "synthetic-domeneshop-secret" && c.Secret != "synthetic-rotated-secret") {

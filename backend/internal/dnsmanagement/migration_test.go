@@ -16,33 +16,7 @@ import (
 
 func TestV210CloudflareMigrationPreservesOwnership(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "legacy.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, checksum TEXT NOT NULL DEFAULT '')`); err != nil {
-		t.Fatal(err)
-	}
-	files, err := migrations.Files.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if !strings.HasSuffix(f.Name(), ".sql") || f.Name() >= "0019" {
-			continue
-		}
-		data, err := migrations.Files.ReadFile(f.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.ExecContext(ctx, string(data)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES(?)`, f.Name()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	db := databaseBeforeMigration(t, "0019")
 	vault, err := credentials.New([]byte(base64.StdEncoding.EncodeToString(make([]byte, 32))))
 	if err != nil {
 		t.Fatal(err)
@@ -88,5 +62,68 @@ func TestV210CloudflareMigrationPreservesOwnership(t *testing.T) {
 	provider, err := service.providerFor(ctx, current, Cloudflare, Credential{})
 	if err != nil || !seen || provider.(*cloudflare).secret != fixture {
 		t.Fatal("legacy ciphertext no longer opens", err)
+	}
+}
+
+func databaseBeforeMigration(t *testing.T, before string) *sql.DB {
+	t.Helper()
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "legacy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, checksum TEXT NOT NULL DEFAULT '')`); err != nil {
+		t.Fatal(err)
+	}
+	files, err := migrations.Files.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if !strings.HasSuffix(f.Name(), ".sql") || f.Name() >= before {
+			continue
+		}
+		data, err := migrations.Files.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, string(data)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES(?)`, f.Name()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+func TestMigrationPreservesJournalEvidenceForEarlierCandidates(t *testing.T) {
+	db := databaseBeforeMigration(t, "0020")
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, `INSERT INTO dns_accounts (id,provider,label) VALUES('default','domeneshop','Fixture')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []struct{ id, state string }{{"default", "verification_pending"}, {"ready", "matched"}} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO dns_scopes (id,account,document,ownership_marker,state)
+ VALUES(?,'default','{}','fixture-marker',?)`, scope.id, scope.state); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO dns_owned_records (scope,name,kind,provider_id,fingerprint)
+ VALUES(?,'fixture.test','A','1001','fixture-fingerprint')`, scope.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sqlite.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db, nil, nil)
+	ops, err := s.pending(ctx, "default")
+	if err != nil || len(ops) != 1 || ops[0].action != "legacy" || !ops[0].acknowledged || ops[0].id != "1001" || ops[0].fingerprint != "fixture-fingerprint" {
+		t.Fatal("prior verification evidence was lost", err)
+	}
+	ops, err = s.pending(ctx, "ready")
+	if err != nil || len(ops) != 0 {
+		t.Fatal("verified records were unnecessarily marked pending", err)
 	}
 }
