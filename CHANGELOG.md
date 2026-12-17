@@ -7,7 +7,9 @@
 - Restrict providers to read-only where bulk edits or unsafe record-set replacement could change unrelated DNS.
 - Add opt-in Minecraft DNS automation using explicit public ingress, external DDNS, existing wildcards or deployment-managed dynamic addresses.
 - Preserve Cloudflare ciphertext and ownership through migration 0019. Keep legacy default-scope API behavior.
-- Verify DNS changes through provider readback. Preserve managed DNS during upstream discovery failures. [Provider guide and rollback](docs/DNS-MANAGEMENT.md)
+- Journal DNS reconciliation per record and recover interrupted batches across restarts. Keep a bounded record-level audit and guide operator recovery under migration 0020.
+- Isolate slow providers with per-account synchronization. Validate credential previews before accessing the encryption keyring.
+- Use provider-specific TTL defaults, show old and new DNS values in previews, and offer a separate recursive resolver check. Preserve managed DNS during upstream discovery failures. [Provider guide and rollback](docs/DNS-MANAGEMENT.md)
 
 ## v2.1.0
 

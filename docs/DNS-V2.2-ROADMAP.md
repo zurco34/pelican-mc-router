@@ -58,3 +58,18 @@ treated as uncertain even if its values match the desired record.
 Integration testing does not use live DNS accounts. Changing routing or DNS
 provider configuration in a running production installation requires the
 deployment's normal change controls and release approval.
+
+
+## Independent review checklist
+
+Review of `4446c18` continued in the same draft pull request.
+
+- [x] Persist DNS recovery per operation and resume unrelated writes after a restart or desired-record change.
+- [x] Validate keyring and zone selection before credential preview binding, including controlled API errors.
+- [x] Keep bounded record-level audit entries with credential-free previous and new values.
+- [x] Serialize per account and allow other providers and dashboard requests to continue.
+- [x] Share provider TTL constraints between the API, record validation and the dashboard.
+- [ ] Validate against a live isolated Domeneshop subdomain after explicit authorization.
+- [ ] Confirm interoperability with the owner's DDNS deployment. Synthetic tests verify preservation of an externally managed target.
+- [ ] Verify the final draft head in local regression suites and GitHub Actions.
+- [ ] Owner reviews and approves publication.

@@ -421,6 +421,11 @@ individual record operations. Accounts own encrypted credentials and rate
 limits. SQLite scopes authorize specific zones and persist the desired
 document and record ownership separately. Migration 0019 creates the
 default scope from the v2.1.0 singleton without calling the provider.
+Migration 0020 persists DNS submissions before contacting providers and adds
+record-level audit fields. The worker verifies each operation independently.
+A per-account lock protects network operations and revisions. Cross-zone
+authorization and capacity checks run under a short settings lock. Up to four
+accounts can reconcile concurrently.
 
 The routing service exposes cached public route names to the DNS worker.
 DNS automation requires an authoritative snapshot and uses independently

@@ -16,7 +16,7 @@ reachability separately.
    Keep the keyring outside SQLite and store both backups separately.
 2. Permit the exact provider hostnames from the matrix below in
    `PELICAN_MC_ROUTER_DNS_AUTOMATION_DNS_SUFFIXES`. Authorize all of their
-   resolved addresses via `PELICAN_MC_ROUTER_DNS_AUTOMATION_CIDRS`. Changes to
+   resolved addresses via `PELICAN_MC_ROUTER_DNS_AUTOMATION_CIDRS`. The dashboard lists the exact provider and OAuth hostnames under **DNS provider network requirements**. Changes to
    this network policy require a restart. Retain normal TLS certificate
    verification. Avoid broad ranges where individual provider egress can
    be authorized safely.
@@ -32,8 +32,12 @@ reachability separately.
    **Synchronize saved records** runs the same reconciler as the worker.
 6. Select **Read records from provider** to compare observed, desired and
    managed records. Search and filter by record type or status. Activity
-   shows recent reconciliation results and whether record operations were
-   accepted or failed.
+   shows the hostname, record type, provider, previous and requested values,
+   and whether the provider accepted or verified each operation. Use
+   **Check DNS resolution** to compare saved desired records with answers
+   returned by the controller's resolver. DNS caches and CNAME chains can
+   differ from the provider API. A resolver result cannot alter ownership or
+   schedule a write.
 
 Accounts and zones can run simultaneously. A zone may be assigned to one
 account. Overlapping parent and child zones are rejected to keep authorization
@@ -116,31 +120,50 @@ conditional deletion protects changed values. An equivalent value deleted and
 recreated by another client at the same tuple cannot be distinguished from
 the original. Keep other writers away from the same owned hostname and type.
 
-A worker verifies writes against provider readback. If the provider has
-acknowledged writes and readback has not caught up, **Verification pending**
-keeps the scope in readback mode. If it persists, inspect the provider and
-preview the saved configuration again before resuming writes. Resolve a
-foreign or uncertain record at the provider after verifying its owner. For
-an unacknowledged create that never appeared at the provider, remove the
-desired entry, preview and synchronize to clear the unresolved intent.
-Review a new preview before adding the record again. To
-clean up a record the router owns, remove the desired record while the
-scope is enabled, review the preview, and wait for synchronization.
-Disabling the account or the scope leaves its DNS records in place.
-The project intentionally provides no automatic adoption.
+The service journals each submitted record operation before contacting the
+provider. Verification uses the submitted value and provider ID, even if
+the desired configuration changes in the meantime. The worker can verify
+an earlier write after a restart and continue processing other names.
+Four background account slots bound parallel work. Operations for the same
+account serialize, so a slow provider does not hold a global lock.
 
-For an unavailable provider, check the domain's DNS hosting, credentials,
-scopes and network policy. Each zone reads at most 1,000 records, each zone
-has up to 64 desired records, and the installation supports 16 accounts and
-32 authorized zones. API rate limits apply backoff by account. A failed DNS
-operation leaves the proxy route configuration independent.
+If the provider acknowledges a write before it appears in the zone,
+**Verification pending** indicates that readback is outstanding. **Uncertain**
+indicates that an operation was submitted without a reliable acknowledgement.
+Read the provider records and check provider activity before clearing an
+unresolved action:
+
+- For a record that is absent at the provider, remove it from desired
+  configuration before choosing **Clear intent**.
+- If the original owned record is still exactly as it was before the
+  operation, pause the zone before choosing **Clear intent**. Its ownership
+  and provider value are retained.
+- Resolve unexpected, externally changed or foreign records with their
+  owner. Clearing an intent requires an operator and a fresh provider read.
+  The recovery action never writes to the provider or adopts an existing
+  record.
+
+To clean up a record the router owns, remove the desired record, review the
+preview and synchronize the enabled zone. Disabling the account or zone leaves
+existing DNS in place.
+
+A zone allows 64 desired records by default. Operators can set the zone limit
+from 1 to 256, and generated Minecraft records count toward the same limit.
+An installation supports up to 16 accounts and 32 authorized zones. Each
+provider read is bounded, and rate limits apply by account. The dashboard
+supplies provider-specific TTL defaults and validates manual and generated
+record TTLs before preview. DNS failures remain independent of the proxy
+route configuration.
 
 ## Upgrade and rollback
 
 Migration 0019 moves the existing v2.1.0 singleton into a default Cloudflare
 account and zone. It keeps the exact encrypted token, existing ownership
 marker, revision, status and record IDs. The migration has no provider
-effects. Existing enabled synchronization resumes after restart.
+effects. Migration 0020 adds the DNS operation journal and record-level
+activity. It preserves known ownership evidence for earlier candidate scopes
+that were awaiting verification. Existing enabled synchronization resumes
+after restart.
 
 Take an offline SQLite backup and preserve the matching protected keyring
 before upgrading. To roll back, stop the candidate and restore that

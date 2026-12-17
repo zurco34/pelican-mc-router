@@ -787,5 +787,6 @@ See [DNS management](DNS-MANAGEMENT.md) to provision the provider credentials,
 authorize outbound hostnames and attach zones. The optional public address
 file uses a read-only mount through a local Compose override. Upgrading
 from v2.1.0 carries forward Cloudflare ownership through migration 0019.
+Migration 0020 adds record-level recovery and DNS activity.
 Use the prior database backup and image together for rollback.
 [Candidate upgrade and rollback](releases/v2.2.0.md)

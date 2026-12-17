@@ -260,7 +260,10 @@ See [release procedure](RELEASING.md) and [v2 checklist](milestones/v2.0.0-relea
 The DNS package exercises fixed API endpoints and record translation with
 mocked HTTP. It tests migration of v2.1.0 Cloudflare ciphertext and ownership,
 Domeneshop response loss and credential rotation, foreign-record protection,
-enterprise request preconditions, and discovery and DDNS behavior. Use the
+enterprise request preconditions, and discovery and DDNS behavior. Review
+regressions exercise per-record restart recovery, changing desired records
+while readback is pending, missing keyrings, recovery of unchanged owned
+records, per-account isolation, provider TTLs and resolver checks. Use the
 management browser test for the multi-account dashboard. Set
 `MANAGEMENT_BROWSER=firefox` to run the same flow in Firefox and
 `MANAGEMENT_SCREENSHOTS` to capture the application from synthetic fixtures.
