@@ -89,32 +89,57 @@ func (s *Service) lockScope(ctx context.Context, scope string) (stored, func(), 
 	return current, unlock, nil
 }
 
-// Run at most four background requests at once while giving each account a
-// chance to reconcile its next scope. Dashboard requests use their own
-// deadlines and only wait for work in the same account.
-func runByAccount(ctx context.Context, scopes []Snapshot, reconcile func(context.Context, string)) {
-	byAccount := make(map[string][]string)
-	for _, scope := range scopes {
-		if scope.Enabled && scope.State != "account_disabled" {
-			byAccount[scope.Account] = append(byAccount[scope.Account], scope.Scope)
+// Run independent account batches across ticks. A slow account cannot hold
+// back the next scheduled pass for an account whose previous batch finished.
+func scheduleDNS(ctx context.Context, ticks <-chan time.Time, list func(context.Context) []Snapshot, reconcile func(context.Context, string)) {
+	ctx, cancel := context.WithCancel(ctx)
+	slots := make(chan struct{}, 4)
+	finished := make(chan string, 16)
+	active := make(map[string]bool)
+	var workers sync.WaitGroup
+	defer func() {
+		cancel()
+		workers.Wait()
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case account := <-finished:
+			delete(active, account)
+		case _, ok := <-ticks:
+			if !ok {
+				return
+			}
+			byAccount := make(map[string][]string)
+			for _, scope := range list(ctx) {
+				if scope.Enabled && scope.State != "account_disabled" && !active[scope.Account] {
+					byAccount[scope.Account] = append(byAccount[scope.Account], scope.Scope)
+				}
+			}
+			for account, scopes := range byAccount {
+				if len(active) >= 16 {
+					break
+				}
+				active[account] = true
+				workers.Go(func() {
+					for _, scope := range scopes {
+						select {
+						case slots <- struct{}{}:
+						case <-ctx.Done():
+							return
+						}
+						bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+						reconcile(bounded, scope)
+						cancel()
+						<-slots
+					}
+					select {
+					case finished <- account:
+					case <-ctx.Done():
+					}
+				})
+			}
 		}
 	}
-	slots := make(chan struct{}, 4)
-	var workers sync.WaitGroup
-	for _, scopes := range byAccount {
-		workers.Go(func() {
-			for _, scope := range scopes {
-				select {
-				case slots <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
-				reconcile(bounded, scope)
-				cancel()
-				<-slots
-			}
-		})
-	}
-	workers.Wait()
 }

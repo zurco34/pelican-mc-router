@@ -125,7 +125,7 @@ provider. Verification uses the submitted value and provider ID, even if
 the desired configuration changes in the meantime. The worker can verify
 an earlier write after a restart and continue processing other names.
 Four background account slots bound parallel work. Operations for the same
-account serialize, so a slow provider does not hold a global lock.
+account serialize. Healthy accounts can start their next scheduled pass while a slow account is still working through its zones.
 
 If the provider acknowledges a write before it appears in the zone,
 **Verification pending** indicates that readback is outstanding. **Uncertain**

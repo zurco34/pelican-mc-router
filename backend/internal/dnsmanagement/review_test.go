@@ -352,3 +352,59 @@ func TestRecoveryPreservesPreviouslyConfirmedRecordInPausedZone(t *testing.T) {
 		t.Fatal("recovery changed owned provider state", err)
 	}
 }
+
+func TestSlowAccountDoesNotDelayFollowingDNSWorkerCycles(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	ticks := make(chan time.Time)
+	healthy, slow, done := make(chan struct{}, 4), make(chan struct{}, 2), make(chan struct{})
+	go func() {
+		defer close(done)
+		scheduleDNS(ctx, ticks, func(context.Context) []Snapshot {
+			return []Snapshot{
+				{Document: Document{Scope: "slow", Account: "slow", Enabled: true}},
+				{Document: Document{Scope: "fast", Account: "fast", Enabled: true}},
+			}
+		}, func(ctx context.Context, id string) {
+			if id == "slow" {
+				slow <- struct{}{}
+				<-ctx.Done()
+				return
+			}
+			healthy <- struct{}{}
+		})
+	}()
+	defer func() { cancel(); <-done }()
+	ticks <- time.Now()
+	select {
+	case <-slow:
+	case <-time.After(time.Second):
+		t.Fatal("slow account never started")
+	}
+	select {
+	case <-healthy:
+	case <-time.After(time.Second):
+		t.Fatal("healthy account never ran")
+	}
+	timeout := time.NewTimer(2 * time.Second)
+	defer timeout.Stop()
+	retry := time.NewTicker(10 * time.Millisecond)
+	defer retry.Stop()
+	for {
+		select {
+		case <-healthy:
+			select {
+			case <-slow:
+				t.Fatal("overlapping slow account pass started")
+			default:
+				return
+			}
+		case <-retry.C:
+			select {
+			case ticks <- time.Now():
+			default:
+			}
+		case <-timeout.C:
+			t.Fatal("slow account blocked the next healthy pass")
+		}
+	}
+}

@@ -746,21 +746,16 @@ func (s *Service) remember(ctx context.Context, scope string, r Record, id strin
 func (s *Service) Serve(ctx context.Context) error {
 	ticker := time.NewTicker(2 * time.Minute)
 	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			scopes, err := s.Scopes(ctx)
-			if err != nil {
-				log.Warn().Msg("DNS scopes unavailable")
-				continue
-			}
-			runByAccount(ctx, scopes, func(bounded context.Context, scope string) {
-				if err := s.ReconcileScope(bounded, scope); err != nil && ctx.Err() == nil {
-					log.Warn().Msg("DNS reconciliation incomplete")
-				}
-			})
+	scheduleDNS(ctx, ticker.C, func(ctx context.Context) []Snapshot {
+		scopes, err := s.Scopes(ctx)
+		if err != nil && ctx.Err() == nil {
+			log.Warn().Msg("DNS scopes unavailable")
 		}
-	}
+		return scopes
+	}, func(bounded context.Context, scope string) {
+		if err := s.ReconcileScope(bounded, scope); err != nil && ctx.Err() == nil {
+			log.Warn().Msg("DNS reconciliation incomplete")
+		}
+	})
+	return nil
 }
