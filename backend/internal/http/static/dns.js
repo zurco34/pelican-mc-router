@@ -47,14 +47,20 @@
 
   function row(parent, values) {
     const tr = parent.insertRow();
-    for (const value of values) tr.insertCell().textContent = value;
+    const columns = parent.closest("table").tHead.rows[0].cells;
+    for (const [index, value] of values.entries()) {
+      const cell = tr.insertCell();
+      cell.textContent = value;
+      if (columns[index]) cell.dataset.label = columns[index].textContent;
+    }
     return tr;
   }
 
-  function button(container, label, action, disabled = false) {
+  function button(container, label, accessibleLabel, action, disabled = false) {
     const element = document.createElement("button");
     element.type = "button";
     element.textContent = label;
+    element.setAttribute("aria-label", accessibleLabel);
     element.disabled = disabled;
     element.addEventListener("click", action);
     container.append(element);
@@ -190,8 +196,9 @@
       const tr = row(accountsTable, [item.label, providerName(item.provider), item.enabled ? "Enabled" : "Disabled", time(item.checked_at)]);
       if (!canConfigure) continue;
       const actions = tr.insertCell();
-      button(actions, "Edit " + item.label, () => editAccount(item));
-      button(actions, "Remove " + item.label, () => {
+      actions.dataset.label = "Actions";
+      button(actions, "Edit", "Edit " + item.label, () => editAccount(item));
+      button(actions, "Remove", "Remove " + item.label, () => {
         if (!confirm("Remove this provider account? Assigned domains must be removed first.")) return;
         run(accountForm.querySelector("fieldset"), accountFeedback, async () => {
           await request("/accounts","DELETE",{id:item.id, revision:item.revision});
@@ -203,6 +210,7 @@
     if (!accountsTable.rows.length) {
       const cell = row(accountsTable, ["No saved provider accounts."]).cells[0];
       cell.colSpan = canConfigure ? 5 : 4;
+      delete cell.dataset.label;
     }
     const activity = get("dns-activity");
     activity.replaceChildren();
