@@ -54,5 +54,22 @@ with sync_playwright() as driver:
     for width in (390, 320):
         page.set_viewport_size({"width":width,"height":844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.goto(viewer + "/dashboard/monitoring")
+    expect(page.get_by_role("heading", name="Monitoring history")).to_be_visible()
+    page.locator("#history-server").select_option("java-online")
+    expect(page.locator("#history-graphs canvas")).to_have_count(5)
+    expect(page.locator("#history-feedback")).to_contain_text("History retained")
+    page.locator("#history-table summary").click()
+    expect(page.locator("#history-table tbody")).to_contain_text("100%")
+    for window in ("1h", "24h", "7d", "30d"):
+        page.locator("#history-range").select_option(window)
+        expect(page.locator("#history-feedback")).to_contain_text("History retained")
+    for width in (320, 390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("Array.from(document.querySelectorAll('main *')).filter(e => e.getBoundingClientRect().right > innerWidth).map(e => [e.tagName,e.id,e.getBoundingClientRect().right]).slice(0,15)")
+    assert page.request.get(viewer + "/api/v1/monitoring/history?range=90d").status == 400
+    assert page.request.get(viewer + "/api/v1/monitoring/history?server_id=unavailable").status == 404
+    if output := os.environ.get("DIAGNOSTICS_SCREENSHOTS"):
+        page.screenshot(path=str(Path(output) / "monitoring-history.png"), full_page=True)
     assert not errors, errors
     browser.close()

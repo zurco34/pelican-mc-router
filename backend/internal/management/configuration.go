@@ -16,6 +16,8 @@ import (
 var ErrConflict = errors.New("configuration changed; reload and preview again")
 var ErrInvalid = errors.New("invalid configuration")
 var ErrPreview = errors.New("configuration preview changed; preview again")
+var ErrPanelAuthentication = errors.New("Pelican authentication or required permissions failed")
+var ErrPanelPermissions = errors.New("required Pelican Application API resources unavailable")
 var ErrPanelPolicy = errors.New("panel network policy is required for browser configuration")
 
 type Options struct {
@@ -70,11 +72,14 @@ type Document struct {
 type Snapshot struct {
 	Revision             string    `json:"revision"`
 	Configuration        Document  `json:"configuration"`
+	BrowserCredentials   bool      `json:"browser_credentials"`
+	LastDiscoverySuccess time.Time `json:"last_discovery_success"`
 	CredentialConfigured bool      `json:"credential_configured"`
 	Status               string    `json:"status"`
 	StatusAt             time.Time `json:"status_at"`
 }
 type Change struct {
+	PelicanAPIKey     string   `json:"pelican_api_key,omitempty"`
 	Revision          string   `json:"revision"`
 	Configuration     Document `json:"configuration"`
 	PelicanSecretName string   `json:"pelican_secret_name,omitempty"`

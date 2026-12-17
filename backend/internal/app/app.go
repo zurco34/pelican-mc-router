@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -13,15 +14,20 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/actioncontrol"
 	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
 	"github.com/zurco34/pelican-mc-router/internal/bootstrap"
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	api "github.com/zurco34/pelican-mc-router/internal/http"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/observability"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
+	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 	"github.com/zurco34/pelican-mc-router/internal/retry"
 	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
@@ -59,6 +65,28 @@ func Run(ctx context.Context) error {
 	secretReader, err := secretfile.New(cfg.Secrets.Directory)
 	if err != nil {
 		return fmt.Errorf("create secret reader: %w", err)
+	}
+
+	var vault *credentials.Vault
+	if dir := cfg.Secrets.EncryptionKeyDirectory; dir != "" {
+		keyInfo, keyErr := os.Stat(dir)
+		secretInfo, secretErr := os.Stat(cfg.Secrets.Directory)
+		if keyErr != nil || secretErr != nil || os.SameFile(keyInfo, secretInfo) {
+			return errors.New("credential key directory must be separate from mounted API secrets")
+		}
+		keyReader, err := secretfile.New(dir)
+		if err != nil {
+			return fmt.Errorf("open credential key directory: %w", err)
+		}
+		raw, err := keyReader.Read("keyring")
+		if err != nil {
+			return fmt.Errorf("read credential keyring: %w", err)
+		}
+		vault, err = credentials.New(raw)
+		clear(raw)
+		if err != nil {
+			return err
+		}
 	}
 
 	var panelTransport pelican.TransportFactory
@@ -123,9 +151,10 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		reconciliationMetrics,
 		toRetryConfig(cfg.Retry),
-	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read))
+	).WithSecretResolver(runtime.SecretResolverFunc(secretReader.Read)).WithCredentialVault(vault)
 	refresher.WithReconciliationEventRecorder(operationalhistory.NewReconciliationRecorder(historyStore))
 	refresher.WithPolicySource(routePolicyStore)
+	refresher.WithPanels(panels.NewStore(db))
 	refresher.WithDiscovery(discovery.NewStore(db), runtime.NewSnapshotStore(db,
 		cfg.Router.Backend+"|"+cfg.MCRouter.APIURL+"|"+cfg.Infrared.ProxiesPath+"|"+cfg.Router.ManualCIDRs+"|"+cfg.Router.ManualDNSSuffixes+"|"+cfg.Discovery.WildcardBackendHost))
 	destinations, err := router.NewDestinationPolicy(cfg.Router.ManualCIDRs, cfg.Router.ManualDNSSuffixes)
@@ -147,6 +176,25 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("recover operational settings: %w", err)
 	}
 	updates := make(chan struct{}, 1)
+	monitoringHistory, err := monitoring.NewHistoryStore(db, cfg.Monitoring.RetentionDays)
+	if err != nil {
+		return err
+	}
+	monitor.WithHistory(monitoringHistory)
+	refresher.WithMonitoringEvents(monitoringHistory)
+
+	var notificationTransport pelican.TransportFactory
+	if cfg.Notifications.CIDRs != "" {
+		policy, err := router.NewDestinationPolicy(cfg.Notifications.CIDRs, cfg.Notifications.DNSSuffixes)
+		if err != nil {
+			return fmt.Errorf("configure notification network policy: %w", err)
+		}
+		notificationTransport = pelican.PinnedTransport(policy)
+	}
+	alerts := notifications.New(db, vault, notificationTransport)
+	monitor.WithNotificationObserver(alerts)
+	refresher.WithNotificationObserver(alerts)
+
 	configurationManager := runtime.NewConfigurationManager(refresher, settingsStore, routePolicyStore, discovery.NewStore(db), optionsStore, panelTransport, func() {
 		select {
 		case updates <- struct{}{}:
@@ -165,6 +213,9 @@ func Run(ctx context.Context) error {
 		runtime.SecretResolverFunc(secretReader.Read),
 	)
 
+	if err := refresher.RecoverPending(ctx); err != nil {
+		return fmt.Errorf("read route recovery state: %w", err)
+	}
 	if err := refresher.Refresh(ctx); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
@@ -190,7 +241,7 @@ func Run(ctx context.Context) error {
 		reconciliationTracker,
 		observability.NewHandler(metricsRegistry),
 		buildinfo.Current(),
-	).WithConfiguration(configurationManager, routeController.(router.RouteObserver), api.DeploymentInfo{Backend: cfg.Router.Backend, ManualCIDRs: cfg.Router.ManualCIDRs, ManualDNSSuffixes: cfg.Router.ManualDNSSuffixes, MonitoringCIDRs: cfg.Monitoring.CIDRs, MonitoringDNSSuffixes: cfg.Monitoring.DNSSuffixes, PanelCIDRs: cfg.Management.PanelCIDRs, PanelDNSSuffixes: cfg.Management.PanelDNSSuffixes}).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
+	).WithConfiguration(configurationManager, routeController.(router.RouteObserver), api.DeploymentInfo{Backend: cfg.Router.Backend, BrowserCredentials: vault != nil, OIDCConfigured: cfg.DashboardAuth.Enabled, ManualCIDRs: cfg.Router.ManualCIDRs, ManualDNSSuffixes: cfg.Router.ManualDNSSuffixes, MonitoringCIDRs: cfg.Monitoring.CIDRs, MonitoringDNSSuffixes: cfg.Monitoring.DNSSuffixes, PanelCIDRs: cfg.Management.PanelCIDRs, PanelDNSSuffixes: cfg.Management.PanelDNSSuffixes}).WithMonitoring(monitor).WithRoutePolicies(routePolicyStore).WithManagedServers(managedServers, refresher).WithDiscovery(refresher).WithDashboard(dashboard.NewService(
 		setupService,
 		reconciliationTracker,
 		buildinfo.Current(),
@@ -206,6 +257,21 @@ func Run(ctx context.Context) error {
 		}
 		apiServer.WithBootstrapAuthorization(authorizer)
 	}
+	apiServer.WithNotifications(alerts)
+	var cloudflareTransport pelican.TransportFactory
+	if cfg.DNSAutomation.CIDRs != "" {
+		policy, err := router.NewDestinationPolicy(cfg.DNSAutomation.CIDRs, cfg.DNSAutomation.DNSSuffixes)
+		if err != nil {
+			return fmt.Errorf("configure DNS provider network policy: %w", err)
+		}
+		cloudflareTransport = pelican.PinnedTransport(policy)
+	}
+	dnsService := dnsmanagement.New(db, vault, dnsmanagement.CloudflareFactory(cloudflareTransport))
+	apiServer.WithDNS(dnsService)
+	publicPage := publicstatus.New(db, publicStatusSource(refresher, monitor))
+	apiServer.WithPublicStatus(publicPage)
+	apiServer.WithPanels(refresher)
+
 	if cfg.DashboardAuth.Enabled {
 		authorizer, err := dashboardauth.New(ctx, cfg.DashboardAuth)
 		if err != nil {
@@ -235,8 +301,11 @@ func Run(ctx context.Context) error {
 	return runLifecycle(ctx, server, func(runtimeCtx context.Context) error {
 		workerCtx, cancel := context.WithCancel(runtimeCtx)
 		defer cancel()
-		results := make(chan error, 2)
+		results := make(chan error, 5)
 		go func() { results <- monitor.Serve(workerCtx) }()
+		go func() { results <- alerts.Serve(workerCtx) }()
+		go func() { results <- dnsService.Serve(workerCtx) }()
+		go func() { results <- publicPage.Serve(workerCtx) }()
 		go func() {
 			results <- runtimeScheduler.RunDynamic(workerCtx, func(ctx context.Context) (time.Duration, error) {
 				options, err := storedMonitoringOptions(ctx, optionsStore)
@@ -248,8 +317,7 @@ func Run(ctx context.Context) error {
 		}()
 		first := <-results
 		cancel()
-		second := <-results
-		return errors.Join(first, second)
+		return errors.Join(first, <-results, <-results, <-results, <-results)
 	})
 }
 

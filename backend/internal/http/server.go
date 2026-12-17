@@ -74,6 +74,10 @@ type setupRequest struct {
 }
 
 type Server struct {
+	panels               panelManager
+	publicStatus         statusPublisher
+	dnsManagement        dnsManager
+	notifications        notificationManager
 	configuration        configurationManager
 	backendObserver      router.RouteObserver
 	deployment           DeploymentInfo
@@ -158,6 +162,7 @@ func (s *Server) Router() http.Handler {
 	router.Get("/", s.managementViewer(http.RedirectHandler("/dashboard", http.StatusTemporaryRedirect).ServeHTTP))
 	router.Get("/setup", s.setupPage)
 	router.Get("/dashboard/activity", s.managementViewer(s.dashboardPage("activity")))
+	router.Get("/dashboard/pelican", s.managementViewer(s.dashboardPage("pelican")))
 	router.Get("/dashboard/settings", s.managementViewer(s.dashboardPage("settings")))
 	router.Get("/dashboard/about", s.managementViewer(s.dashboardPage("about")))
 	router.Get("/api/v1/configuration", s.managementViewer(s.readConfiguration))
@@ -179,6 +184,27 @@ func (s *Server) Router() http.Handler {
 	router.Get("/dashboard", s.managementViewer(s.dashboardPage("overview")))
 	router.Get("/dashboard/servers", s.managementViewer(s.dashboardPage("servers")))
 	router.Get("/dashboard/servers/{serverUUID}", s.managementViewer(s.dashboardPage("details")))
+	router.Get("/status", s.servePublicStatus)
+	router.Get("/dashboard/public-status", s.managementViewer(s.dashboardPage("public-status")))
+	router.Get("/api/v1/public-status", s.managementViewer(s.readPublicStatus))
+	router.Put("/api/v1/public-status", s.managementOperator(s.writePublicStatus))
+	router.Get("/dashboard/dns", s.managementViewer(s.dashboardPage("dns")))
+	router.Get("/dashboard/panels", s.managementViewer(s.dashboardPage("panels")))
+	router.Get("/api/v1/panels", s.managementViewer(s.readPanels))
+	router.Put("/api/v1/panels", s.managementOperator(s.changePanel("save")))
+	router.Post("/api/v1/panels/test", s.managementOperator(s.changePanel("test")))
+	router.Delete("/api/v1/panels/{id}", s.managementOperator(s.changePanel("remove")))
+	router.Get("/api/v1/dns", s.managementViewer(s.readDNS))
+	router.Put("/api/v1/dns", s.managementOperator(s.changeDNS("save")))
+	router.Post("/api/v1/dns/preview", s.managementOperator(s.changeDNS("preview")))
+	router.Post("/api/v1/dns/test", s.managementOperator(s.changeDNS("test")))
+	router.Post("/api/v1/dns/reconcile", s.managementOperator(s.changeDNS("reconcile")))
+	router.Get("/dashboard/notifications", s.managementViewer(s.dashboardPage("notifications")))
+	router.Get("/api/v1/notifications", s.managementViewer(s.readNotifications))
+	router.Put("/api/v1/notifications/{channel}", s.managementOperator(s.changeNotification(false)))
+	router.Post("/api/v1/notifications/{channel}/test", s.managementOperator(s.changeNotification(true)))
+	router.Get("/dashboard/monitoring", s.managementViewer(s.dashboardPage("monitoring")))
+	router.Get("/api/v1/monitoring/history", s.managementViewer(s.readMonitoringHistory))
 	router.Get("/dashboard/diagnostics", s.managementViewer(s.dashboardPage("diagnostics")))
 	router.Get("/api/v1/diagnostics", s.managementViewer(s.readDiagnostics))
 	router.Get("/api/v1/diagnostics/export", s.managementViewer(s.exportDiagnostics))
@@ -470,6 +496,9 @@ func (s *Server) bootstrapOnly(next http.HandlerFunc) http.HandlerFunc {
 			writeJSONError(w, http.StatusNotFound, "setup is unavailable")
 			return
 		}
+		if !allowCredentialOrigin(w, r) {
+			return
+		}
 		if s.bootstrapAuth == nil {
 			s.recordAction(r.Context(), actionhistory.ActionBootstrap, actionhistory.OutcomeFailure)
 			writeJSONError(w, http.StatusServiceUnavailable, "bootstrap authentication unavailable")
@@ -548,6 +577,7 @@ type readiness struct {
 }
 
 type reconciliationStatusResponse struct {
+	RecoveryRequired    bool                 `json:"recovery_required,omitempty"`
 	InProgress          bool                 `json:"in_progress"`
 	LastOutcome         *string              `json:"last_outcome"`
 	LastStartedAt       *string              `json:"last_started_at"`
@@ -579,6 +609,9 @@ func readinessFor(
 	completed bool,
 	status runtime.ReconciliationStatus,
 ) readiness {
+	if status.RecoveryRequired {
+		return readiness{Reason: "recovery_required"}
+	}
 	if !completed {
 		return readiness{Reason: "setup_incomplete"}
 	}
@@ -639,6 +672,7 @@ func reconciliationResponse(
 	status runtime.ReconciliationStatus,
 ) reconciliationStatusResponse {
 	return reconciliationStatusResponse{
+		RecoveryRequired:    status.RecoveryRequired,
 		InProgress:          status.InProgress,
 		LastOutcome:         outcomeString(status.LastOutcome),
 		LastStartedAt:       timestampString(status.LastStartedAt),

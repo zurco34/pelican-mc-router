@@ -26,6 +26,12 @@ describes a desired mapping and “Suspended” comes from Pelican.
 
 ## Reuse and accessibility
 
+The management navigation groups workspace, operations and administration links.
+On narrow screens, it opens as a scrollable two-column menu. The menu closes
+with Escape and restores focus to the navigation button. Related configuration
+pages are also linked from Settings. Panel editing uses the shared form layout,
+and setup shows the active step and total number of steps.
+
 - Define named templates in [templates](../backend/internal/http/templates).
   Reuse the time, status, copy, freshness and icon components. Pass data
   through ordinary escaped template values.
@@ -84,3 +90,17 @@ About and empty mounted-token setup. These show real production handlers with
 synthetic data and explicit `2.0.0-fixture` metadata. They are not generated
 mockups and do not assert reachability beyond the fixture evidence displayed.
 Historical milestone screenshots remain available for comparison.
+
+## Next-generation candidate screenshots
+
+Chromium captured these pages from local browser fixtures with synthetic
+servers, connections and observations.
+
+| View | Screenshots |
+| --- | --- |
+| Overview | [Light](screenshots/next-generation/overview-light.webp) · [Dark](screenshots/next-generation/overview-dark.webp) |
+| Minecraft Servers | [Dark](screenshots/next-generation/servers-dark.webp) · [Mobile](screenshots/next-generation/servers-mobile.webp) |
+| Pelican Panels | [Desktop](screenshots/next-generation/panels-dark.webp) |
+| Monitoring history | [Desktop](screenshots/next-generation/monitoring-history.webp) |
+| Notifications and DNS | [Notifications](screenshots/next-generation/notifications-mobile.webp) · [DNS](screenshots/next-generation/dns-dark.webp) |
+| Public server status | [Mobile](screenshots/next-generation/public-page-mobile.webp) |

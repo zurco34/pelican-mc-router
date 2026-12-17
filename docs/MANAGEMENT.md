@@ -115,3 +115,65 @@ Use the existing offline recovery tools and [deployment guide](DEPLOYMENT.md).
 Results and history remain separated: generated routes are desired configuration;
 Diagnostics provides timestamped backend and reachability evidence. About shows
 build/runtime information without environment variables or credentials.
+
+## Guided setup and Pelican connection
+
+The initial wizard verifies the mounted bootstrap token, shows the deployment's
+administrator access configuration, tests the Pelican Application API, checks
+the configured routing backend, and guides the operator through the base domain,
+discovery preview and activation. Keep the management origin private and reach it
+over HTTPS or loopback. OIDC issuer, audience, roles and trusted proxy behavior
+remain deployment configuration. The wizard displays the configured backend
+and tests its control plane. Backend choice, network policy and DNS authority
+belong to the deployment.
+
+Open **Pelican connection** to test, preview and apply a new endpoint or
+credential. The test reads nodes, eggs, the complete paginated server inventory
+and allocations for nodes represented in that inventory. Authentication,
+permission/resource and address-policy failures have separate messages. The
+test has a bounded duration and checks at most 128 nodes. Actual routing
+preview also checks discovery and ownership. If the panel is empty, the test
+cannot establish access to allocations on future nodes. The page shows the
+last complete discovery and the last successful reconciliation.
+
+Mounted API key files still work. With the separate encryption keyring
+configured, enter a new Application API key directly in the password field.
+Enter one credential source at a time. Leave both blank to retain the current
+credential. Changing the URL of a browser-provisioned connection requires a
+replacement credential because the stored ciphertext is bound to that URL.
+Failed validation leaves the active connection intact. The preview token binds
+the submitted key via a keyed digest, and exports omit credentials and key
+references.
+
+### Keyring provisioning and rotation
+
+Use a separate owner-only directory, mounted read-only at
+`PELICAN_MC_ROUTER_SECRETS_ENCRYPTION_KEY_DIRECTORY`. Provide a regular file
+named `keyring` with one base64-encoded 32-byte key. For development or a new
+dedicated installation, create it with restrictive permissions:
+
+```bash
+install -d -m 700 credential-keys
+(umask 077 && openssl rand -base64 32 > credential-keys/keyring)
+```
+
+Set directory and file ownership for container UID/GID 10001 using the same UID
+mapping described in [deployment](DEPLOYMENT.md). Keep the keyring separate
+from the SQLite volume, mounted API secrets, Git, backups of the database,
+and configuration exports. Use protected keyring backups and keep them apart
+from encrypted database backups. The optional Compose file
+`docker-compose.credentials.yml` mounts the keyring directory. Include it on
+each Compose command for this deployment.
+
+To rotate, add a fresh key as the first line and retain the old key in a
+subsequent line. The first key encrypts new values and up to three older
+keys remain available for decryption. Restart, enter and validate the panel's
+working key, then apply the replacement so it is encrypted with the new key.
+Verify discovery after restart before removing the superseded key. Preserve old
+key backups for corresponding database backups. If all matching keys are lost,
+the ciphertext cannot be recovered. Provision a new keyring and a newly issued
+panel API key, or switch to an authorized mounted API secret.
+
+Migration 0013 adds ciphertext support to pending setup. Existing mounted-secret
+and legacy records retain compatibility. Backup and rollback still pair the
+database with the matching image and independently protected secrets.

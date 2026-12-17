@@ -44,6 +44,11 @@ func (s *Service) check(ctx context.Context, t Target, cfg Config) Result {
 	}
 	ip, parseErr := netip.ParseAddr(pinned)
 	if err != nil || parseErr != nil || ip.Zone() != "" {
+		if scanCtx.Err() != nil {
+			r.CheckedAt = time.Time{}
+			r.Reason = "cycle_timeout"
+			return r
+		}
 		r.Reason = "policy_denied"
 		r.DNS = s.dns(ctx, t.Domains, cfg)
 		return r
@@ -59,6 +64,7 @@ func (s *Service) check(ctx context.Context, t Target, cfg Config) Result {
 		r.State = "offline"
 		r.TCP = "failed"
 		if scanCtx.Err() != nil {
+			r.CheckedAt = time.Time{}
 			r.State = "unknown"
 			r.TCP = "unknown"
 			r.Reason = "cycle_timeout"
@@ -78,6 +84,11 @@ func (s *Service) check(ctx context.Context, t Target, cfg Config) Result {
 	stop()
 	_ = conn.Close()
 	if err != nil {
+		if scanCtx.Err() != nil {
+			r.CheckedAt = time.Time{}
+			r.Reason = "cycle_timeout"
+			return r
+		}
 		r.Reason = "status_failed"
 		r.Minecraft = "failed"
 	} else {

@@ -11,12 +11,27 @@ import (
 	"github.com/zurco34/pelican-mc-router/internal/dashboard"
 	"github.com/zurco34/pelican-mc-router/internal/dashboardauth"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/dnsmanagement"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/monitoring"
+	"github.com/zurco34/pelican-mc-router/internal/notifications"
 	"github.com/zurco34/pelican-mc-router/internal/operationalhistory"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
+	"github.com/zurco34/pelican-mc-router/internal/publicstatus"
 )
 
+type publicChoice struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+}
+
 type dashboardPageModel struct {
+	Panels                          []panels.View
+	PublicStatus                    publicstatus.Settings
+	PublicChoices                   []publicChoice
+	DNS                             dnsmanagement.Snapshot
+	Notifications                   notifications.Snapshot
 	Configuration                   management.Snapshot
 	ConfigurationEvents             []management.Event
 	ActionEvents                    []actionhistory.Event

@@ -13,7 +13,8 @@ import time
 import urllib.error
 import urllib.request
 
-engine, work_arg = sys.argv[1:]
+engine, work_arg, legacy, legacy_schema = sys.argv[1:]
+legacy_schema = int(legacy_schema)
 work = Path(work_arg)
 data = work / "data"
 secrets = work / "secrets"
@@ -67,6 +68,7 @@ def run_server(binary, database="router.db", expect_start=True, ready=False):
         "INFRARED_PROXIES_PATH": "/data/proxies",
         "INFRARED_RELOAD_MARKER_PATH": "/data/control/reload",
         "SECRETS_DIRECTORY": "/secrets", "DASHBOARD_AUTH_ENABLED": "false",
+        "ROUTER_MANUAL_CIDRS": "192.0.2.0/24",
         "RETRY_ATTEMPTS": "1", "LOGGING_FORMAT": "json",
     }
     args = [*base, "--detach", "--name", name, f"--volume={work / binary}:/testbin:ro",
@@ -121,8 +123,26 @@ def inspect(database, migrations):
         assert db.execute("SELECT value FROM settings WHERE key='pelican.secret_name'").fetchone()[0] == "panel-key"
         assert db.execute("SELECT hostname FROM route_policy_aliases WHERE server_uuid='upgrade-fixture'").fetchone()[0] == "alias.upgrade.example.test"
         assert db.execute("SELECT revision FROM route_policies WHERE server_uuid='upgrade-fixture'").fetchone()[0] == 3
+        if legacy_schema >= 11:
+            raw = db.execute("SELECT server_configuration FROM route_policies WHERE server_uuid='upgrade-fixture'").fetchone()[0]
+            assert json.loads(raw) == MANUAL_FIXTURE
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert all(len(row[0]) == 64 for row in db.execute("SELECT checksum FROM schema_migrations"))
+
+
+MANUAL_FIXTURE = {
+    "manual": True, "name": "Upgrade fixture", "backend_host": "192.0.2.44",
+    "backend_port": 25565, "allocation_id": 0, "disabled": False, "force_minecraft": False,
+}
+
+
+def check_manual_routes():
+    if legacy_schema >= 11:
+        files = list((data / "proxies").glob("*.yml"))
+        assert len(files) == 1, "expected one owned Infrared configuration"
+        rendered = files[0].read_text()
+        for value in ("primary.upgrade.example.test", "alias.upgrade.example.test", "192.0.2.44:25565"):
+            assert value in rendered
 
 
 try:
@@ -134,28 +154,33 @@ try:
             ("pelican.secret_name", "panel-key"), ("router.domain", "upgrade.example.test")])
         db.execute("INSERT INTO route_policies(server_uuid,primary_hostname,revision) VALUES ('upgrade-fixture','primary.upgrade.example.test',3)")
         db.execute("INSERT INTO route_policy_aliases VALUES ('upgrade-fixture','alias.upgrade.example.test')")
+        if legacy_schema >= 11:
+            db.execute("UPDATE route_policies SET server_configuration=? WHERE server_uuid='upgrade-fixture'", (json.dumps(MANUAL_FIXTURE),))
     old = run_server("old-server", ready=True)
     stop(old)
-    inspect("router.db", 7)
+    inspect("router.db", legacy_schema)
+    check_manual_routes()
     recovery("integrity", "router.db")
     recovery("backup", "router.db", "before-upgrade.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 11)
+    inspect("router.db", 18)
+    check_manual_routes()
     recovery("integrity", "router.db")
     upgraded = run_server("server", ready=True)
     stop(upgraded)
-    inspect("router.db", 11)
+    inspect("router.db", 18)
     before = hashlib.sha256((data / "router.db").read_bytes()).digest()
     run_server("old-server", expect_start=False)
     assert hashlib.sha256((data / "router.db").read_bytes()).digest() == before
     recovery("restore", "before-upgrade.db", "rollback.db")
     recovery("compact", "rollback.db")
-    inspect("rollback.db", 7)
+    inspect("rollback.db", legacy_schema)
     rollback = run_server("old-server", database="rollback.db", ready=True)
     stop(rollback)
-    inspect("rollback.db", 7)
-    print(f"{engine}: actual v1.1.0 -> candidate -> restart -> future-schema refusal -> verified backup/restore -> v1.1.0 rollback passed")
+    inspect("rollback.db", legacy_schema)
+    check_manual_routes()
+    print(f"{engine}: actual {legacy} -> candidate -> restart -> future-schema refusal -> verified backup/restore -> {legacy} rollback passed")
 finally:
     for name in reversed(containers):
         command("rm", "--force", name, check=False)

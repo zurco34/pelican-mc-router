@@ -49,14 +49,25 @@ var ErrServerUnresolved = errors.New("changed server remains unresolved in disco
 var ErrAllocationNotAssigned = errors.New("selected allocation is not assigned to the Pelican server")
 
 type Service struct {
-	policies            PolicySource
-	destinations        DestinationResolver
-	client              PelicanClient
-	wildcardBackendHost string
-	configuration       Configuration
+	policies              PolicySource
+	destinations          DestinationResolver
+	client                PelicanClient
+	wildcardBackendHost   string
+	configuration         Configuration
+	serverIdentity        func(string) string
+	authorizeDestinations bool
 }
 
 func WithConfiguration(cfg Configuration) Option { return func(s *Service) { s.configuration = cfg } }
+
+// WithServerIdentity scopes upstream identities before evaluating server policies.
+func WithServerIdentity(identity func(string) string) Option {
+	return func(s *Service) { s.serverIdentity = identity }
+}
+
+func WithAuthorizedDestinations() Option {
+	return func(s *Service) { s.authorizeDestinations = true }
+}
 
 func New(client PelicanClient, options ...Option) *Service {
 	service := &Service{
@@ -157,7 +168,7 @@ func (s *Service) destination(ctx context.Context, allocation pelican.Allocation
 			return "", 0, err
 		}
 	}
-	if cfg != nil && !cfg.Disabled && (cfg.Manual || cfg.BackendHost != "" || cfg.BackendPort != 0 || cfg.AllocationID != 0 || cfg.ForceMinecraft) {
+	if s.authorizeDestinations || cfg != nil && !cfg.Disabled && (cfg.Manual || cfg.BackendHost != "" || cfg.BackendPort != 0 || cfg.AllocationID != 0 || cfg.ForceMinecraft) {
 		if s.destinations == nil {
 			return "", 0, errors.New("manual destination policy is unavailable")
 		}

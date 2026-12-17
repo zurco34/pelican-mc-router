@@ -11,6 +11,7 @@ import (
 
 	"github.com/zurco34/pelican-mc-router/internal/actioncontrol"
 	"github.com/zurco34/pelican-mc-router/internal/actionhistory"
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/router"
 	appRuntime "github.com/zurco34/pelican-mc-router/internal/runtime"
@@ -23,6 +24,8 @@ type configurationManager interface {
 	History(context.Context) ([]management.Event, error)
 }
 type DeploymentInfo struct {
+	BrowserCredentials    bool
+	OIDCConfigured        bool
 	Backend               string `json:"backend"`
 	ManualCIDRs           string `json:"manual_cidrs"`
 	ManualDNSSuffixes     string `json:"manual_dns_suffixes"`
@@ -111,6 +114,9 @@ func decodeConfiguration(w http.ResponseWriter, r *http.Request) (management.Cha
 		writeJSONError(w, 400, "invalid configuration document")
 		return change, false
 	}
+	if change.PelicanAPIKey != "" && !allowCredentialOrigin(w, r) {
+		return change, false
+	}
 	return change, true
 }
 func (s *Server) changeConfiguration(preview, bootstrap bool) http.HandlerFunc {
@@ -144,10 +150,18 @@ func (s *Server) changeConfiguration(preview, bootstrap bool) http.HandlerFunc {
 }
 func configurationError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, appRuntime.ErrRecoveryRequired):
+		writeJSONError(w, http.StatusConflict, "Route recovery required. Restore backend connectivity and reconcile from Overview.")
 	case errors.Is(err, management.ErrConflict), errors.Is(err, management.ErrPreview):
 		writeJSONError(w, 409, "Configuration or route preview changed. Reload and preview again.")
 	case errors.Is(err, management.ErrInvalid):
 		writeJSONError(w, 400, "Invalid configuration. Check domains, intervals and server fields.")
+	case errors.Is(err, credentials.ErrUnavailable):
+		writeJSONError(w, 409, "Pelican credential unavailable. Check the mounted encryption key or enter a replacement credential for this endpoint.")
+	case errors.Is(err, management.ErrPanelAuthentication):
+		writeJSONError(w, 403, "Pelican rejected the key or required permissions. Check the Application API key and access to servers, eggs, nodes and allocations.")
+	case errors.Is(err, management.ErrPanelPermissions):
+		writeJSONError(w, 503, "Pelican resources unavailable. Check connectivity, Application API permissions and server pagination.")
 	case errors.Is(err, management.ErrPanelPolicy):
 		writeJSONError(w, 403, "Pelican endpoint denied. Configure the deployment panel network policy.")
 	case errors.Is(err, router.ErrDestinationDenied):
@@ -211,7 +225,7 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	model := dashboardPageModel{Page: "setup", GoVersion: runtime.Version()}
+	model := dashboardPageModel{Page: "setup", GoVersion: runtime.Version(), Deployment: s.deployment}
 	model.Build = s.build
 	renderDashboard(w, 200, model)
 }

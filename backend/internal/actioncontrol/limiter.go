@@ -17,6 +17,13 @@ const (
 	ActionDiagnose
 
 	ActionConfigurationPreview
+	ActionNotificationWrite
+	ActionNotificationTest
+	ActionDNSWrite
+	ActionDNSPreview
+	ActionPublicStatus
+	ActionPanelWrite
+	ActionPanelTest
 
 	actionCount
 )

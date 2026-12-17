@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
+	"github.com/zurco34/pelican-mc-router/internal/panels"
+	"github.com/zurco34/pelican-mc-router/internal/routepolicy"
 	"github.com/zurco34/pelican-mc-router/internal/router"
 	"github.com/zurco34/pelican-mc-router/pkg/models"
 )
@@ -38,11 +40,15 @@ func NewSnapshotStore(db *sql.DB, deployment string) *SnapshotStore {
 }
 
 func (s *SnapshotStore) Save(ctx context.Context, scope string, state SavedInventory) error {
+	return s.save(ctx, s.db, scope, state)
+}
+
+func (s *SnapshotStore) save(ctx context.Context, writer recoveryExecutor, scope string, state SavedInventory) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return errors.New("encode saved inventory")
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO discovery_snapshot(singleton,scope,snapshot) VALUES(1,?,?)
+	_, err = writer.ExecContext(ctx, `INSERT INTO discovery_snapshot(singleton,scope,snapshot) VALUES(1,?,?)
 		ON CONFLICT(singleton) DO UPDATE SET scope=excluded.scope,snapshot=excluded.snapshot`, s.scope(scope), string(data))
 	if err != nil {
 		return fmt.Errorf("save discovered inventory: %w", err)
@@ -84,6 +90,7 @@ func (r *RefreshTask) DiscoveryReport() discovery.Report {
 func cloneReport(report discovery.Report) discovery.Report {
 	report.Entries = append([]discovery.Entry{}, report.Entries...)
 	report.Eggs = append([]discovery.Egg{}, report.Eggs...)
+	report.Panels = append([]discovery.PanelReport{}, report.Panels...)
 	report.Servers = nil
 	return report
 }
@@ -127,6 +134,9 @@ func (r *RefreshTask) ConfigureDiscovery(ctx context.Context, cfg discovery.Sett
 	if r.discoveryStore == nil {
 		return discovery.Settings{}, errors.New("discovery settings unavailable")
 	}
+	if r.tracker.Snapshot().RecoveryRequired {
+		return discovery.Settings{}, ErrRecoveryRequired
+	}
 	return r.discoveryStore.Save(ctx, cfg)
 }
 
@@ -147,6 +157,26 @@ func (r *RefreshTask) fingerprint(ctx context.Context) (string, error) {
 		}
 		cfg = value
 	}
+	if r.panels != nil {
+		extra, err := r.panels.List(ctx)
+		if err != nil {
+			return "", err
+		}
+		cfg = panelFingerprint(cfg, extra)
+	}
+	return inventoryFingerprint(policies, cfg)
+}
+
+func panelFingerprint(rules any, extra []panels.Connection) any {
+	if len(extra) == 0 {
+		return rules
+	}
+	// Revisions watermark credentials and discovery changes without including
+	// credentials in the snapshot or its serialized inputs.
+	return []any{rules, extra}
+}
+
+func inventoryFingerprint(policies, cfg any) (string, error) {
 	data, err := json.Marshal([]any{policies, cfg})
 	if err != nil {
 		return "", err
@@ -234,9 +264,47 @@ func (r *RefreshTask) RestoreInventory(ctx context.Context) error {
 	r.setReport(saved.Report)
 	// Backend failure leaves the management surface and stale snapshot visible.
 	if r.synchronizer != nil {
-		if _, err := synchronizeRoutes(ctx, r.synchronizer, fixedRoutes(saved.Routes)); err != nil {
+		if err := r.startRouteWrite(ctx, true); err != nil {
 			return err
 		}
+		if _, err := synchronizeRoutes(ctx, r.synchronizer, fixedRoutes(saved.Routes)); err != nil {
+			return errors.Join(ErrRecoveryRequired, err)
+		}
+		return r.finishRouteWrite(ctx)
 	}
 	return nil
+}
+
+func (r *RefreshTask) commitSnapshot(ctx context.Context, tx *sql.Tx, scope string, inventory *Inventory, routes []router.Route) error {
+	policies, err := routepolicy.ListTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var rules any
+	if r.discoveryStore != nil {
+		settings, err := discovery.LoadTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		rules = settings
+	}
+	if r.panels != nil {
+		extra, err := panels.List(ctx, tx)
+		if err != nil {
+			return err
+		}
+		rules = panelFingerprint(rules, extra)
+	}
+	key, err := inventoryFingerprint(policies, rules)
+	if err != nil {
+		return err
+	}
+	facts, at, err := inventory.Snapshot()
+	if err != nil {
+		return err
+	}
+	if err := r.snapshots.save(ctx, tx, scope, SavedInventory{Servers: facts, Routes: routes, RefreshedAt: at, Report: inventory.Report(), Fingerprint: key}); err != nil {
+		return err
+	}
+	return clearRecovery(ctx, tx)
 }

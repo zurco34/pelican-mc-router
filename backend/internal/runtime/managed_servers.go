@@ -2,11 +2,11 @@ package runtime
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -37,6 +37,7 @@ func NewManagedServers(refresh *RefreshTask, store ServerPolicyStore, destinatio
 
 type ServerChange struct {
 	ID              string
+	RequestID       string
 	Mode            string
 	Revision        int64
 	Configuration   routepolicy.ServerConfiguration
@@ -48,6 +49,8 @@ type ServerChangeResult struct {
 	ID       string
 	Revision int64
 	Routes   []router.Route
+	Status   string
+	Degraded bool
 }
 
 type fixedPolicies []routepolicy.Policy
@@ -65,6 +68,9 @@ func (r *RefreshTask) SerializePolicyChange(ctx context.Context, change func() e
 		return err
 	}
 	defer r.release()
+	if r.tracker.Snapshot().RecoveryRequired {
+		return ErrRecoveryRequired
+	}
 	return change()
 }
 
@@ -83,6 +89,9 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	if r.manager.Routing() == nil || r.synchronizer == nil {
 		return ServerChangeResult{}, ErrServerManagementUnavailable
 	}
+	if r.tracker.Snapshot().RecoveryRequired {
+		return ServerChangeResult{}, ErrRecoveryRequired
+	}
 	if err := validateServerChange(change); err != nil {
 		return ServerChangeResult{}, err
 	}
@@ -93,11 +102,17 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	}
 	id := change.ID
 	if change.Mode == "manual" && id == "" {
-		newID, err := uuid.NewRandom()
-		if err != nil {
-			return ServerChangeResult{}, fmt.Errorf("generate server identity: %w", err)
+		var identity uuid.UUID
+		var err error
+		if change.RequestID == "" {
+			identity, err = uuid.NewRandom()
+		} else {
+			identity, err = uuid.Parse(change.RequestID)
 		}
-		id = "manual-" + newID.String()
+		if err != nil {
+			return ServerChangeResult{}, routepolicy.ErrInvalid
+		}
+		id = "manual-" + identity.String()
 	}
 	at := slices.IndexFunc(policies, func(p routepolicy.Policy) bool { return p.ServerUUID == id })
 	if at < 0 && change.Revision != 0 || at >= 0 && policies[at].Revision != change.Revision {
@@ -135,16 +150,41 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 		return ServerChangeResult{}, fmt.Errorf("load active settings: %w", err)
 	}
 	before := r.publishedRoutes
+	independentChange := change.Mode == "manual" && change.Configuration.LinkedUUID == "" &&
+		(at < 0 || wasManual && policies[at].Configuration.LinkedUUID == "")
 	cached, planning, err := r.buildRuntimeWithPolicy(active, fixedPolicies(candidate))
-	if err != nil {
+	panelUnavailable := errors.Is(err, errPrimaryPanelInitialization)
+	if err != nil && (!panelUnavailable || !independentChange) {
 		return ServerChangeResult{}, err
 	}
-	inventory := cached.(*Inventory)
-	if err = inventory.Refresh(ctx); err != nil {
-		if inventory.Report().Reason == "duplicate_manual_link" {
+	var inventory *Inventory
+	var report discovery.Report
+	if !panelUnavailable {
+		inventory = cached.(*Inventory)
+		if saved, err := r.loadSavedInventory(ctx); err == nil {
+			inventory.seed(saved.Servers, saved.RefreshedAt, saved.Report)
+		}
+		err = inventory.Refresh(ctx)
+		report = inventory.Report()
+	}
+	primaryFailed := slices.ContainsFunc(report.Panels, func(panel discovery.PanelReport) bool {
+		return panel.ID == discovery.PrimaryPanel && panel.State == "failed"
+	})
+	if err != nil || primaryFailed && independentChange {
+		if report.Reason == "duplicate_manual_link" {
 			return ServerChangeResult{}, discovery.ErrServerUnresolved
 		}
-		return ServerChangeResult{}, err
+		if ctx.Err() != nil {
+			return ServerChangeResult{}, ctx.Err()
+		}
+		if !independentChange {
+			return ServerChangeResult{}, err
+		}
+		// Only explicit independent destinations can be validated without Pelican.
+		inventory, planning, err = r.manualOutagePlan(ctx, active.RouterDomain, candidate, policy)
+		if err != nil {
+			return ServerChangeResult{}, err
+		}
 	}
 	facts, _, err := inventory.Snapshot()
 	if err != nil {
@@ -171,12 +211,26 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	if err != nil {
 		return ServerChangeResult{}, err
 	}
+	if change.Mode == "manual" && !change.Configuration.Disabled {
+		if index := slices.IndexFunc(facts, func(fact models.MinecraftServer) bool { return fact.UUID == id }); index >= 0 {
+			target := facts[index]
+			if slices.ContainsFunc(desired, func(route router.Route) bool {
+				return route.ServerID != id && discovery.SameDestination(target.BackendIP, target.BackendPort, route.Backend.Host, route.Backend.Port)
+			}) {
+				return ServerChangeResult{}, discovery.ErrServerUnresolved
+			}
+		}
+	}
 	if sync, ok := r.synchronizer.(*router.Synchronizer); ok {
 		if err := sync.ValidateTransition(ctx, before, desired); err != nil {
 			return ServerChangeResult{}, err
 		}
 	}
-	result := ServerChangeResult{ID: id, Revision: change.Revision, Routes: desired}
+	degraded := inventory.Report().State != "complete"
+	if degraded && !sameUnrelatedRoutes(id, before, desired) {
+		return ServerChangeResult{}, discovery.ErrServerUnresolved
+	}
+	result := ServerChangeResult{ID: id, Revision: change.Revision, Routes: desired, Status: "preview", Degraded: degraded}
 	if preview {
 		return result, nil
 	}
@@ -185,33 +239,39 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 		return ServerChangeResult{}, err
 	}
 
+	if err := r.startRouteWrite(ctx, false); err != nil {
+		return ServerChangeResult{}, err
+	}
 	r.tracker.Start()
 	r.observe()
 	stats, err := synchronizeRoutes(ctx, r.synchronizer, fixedRoutes(desired))
 	if err == nil {
 		err = ctx.Err()
 	}
+	atomicStore, atomicSave := s.store.(interface {
+		ChangeServer(context.Context, routepolicy.Policy, int64, bool, func(*sql.Tx) error) (int64, error)
+	})
+	atomicSave = atomicSave && r.snapshots != nil
 	if err == nil {
-		var saved routepolicy.Policy
-		switch {
-		case change.Mode == "delete":
-			err = s.store.DeleteServer(ctx, id, change.Revision)
-		case at < 0:
-			saved, err = s.store.Create(ctx, policy)
-		default:
-			saved, err = s.store.UpdateServer(ctx, policy, change.Revision)
+		if atomicSave {
+			result.Revision, err = atomicStore.ChangeServer(ctx, policy, change.Revision, change.Mode == "delete", func(tx *sql.Tx) error {
+				return r.commitSnapshot(ctx, tx, active.PelicanURL+"\x00"+active.RouterDomain, inventory, desired)
+			})
+		} else {
+			var saved routepolicy.Policy
+			switch {
+			case change.Mode == "delete":
+				err = s.store.DeleteServer(ctx, id, change.Revision)
+			case at < 0:
+				saved, err = s.store.Create(ctx, policy)
+			default:
+				saved, err = s.store.UpdateServer(ctx, policy, change.Revision)
+			}
+			result.Revision = saved.Revision
 		}
-		result.Revision = saved.Revision
 	}
 	if err != nil {
-		// A backend that rejected the plan before any writes needs no rollback.
-		if !errors.Is(err, router.ErrUnownedRoute) {
-			rollback, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if _, restoreErr := synchronizeRoutes(rollback, r.synchronizer, fixedRoutes(before)); restoreErr != nil {
-				err = errors.Join(err, fmt.Errorf("restore previous server routes: %w", restoreErr))
-			}
-		}
+		err = r.compensateRoutes(err, before)
 		r.tracker.CompleteRouteSynchronizationFailure(stats)
 		r.observe()
 		r.record(ctx)
@@ -221,13 +281,22 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 	r.setReport(inventory.Report())
 	r.publishedRoutes = desired
 	r.manager.Set(inventory, live)
-	if err := r.saveInventory(ctx, inventory, desired); err != nil {
-		r.tracker.CompleteInventoryPersistenceFailure(stats)
-		r.observe()
-		r.record(ctx)
-		return result, fmt.Errorf("persist managed inventory: %w", err)
+	result.Status = "applied"
+	var snapshotErr error
+	if atomicSave {
+		r.tracker.setRecoveryRequired(false)
+	} else {
+		cleanup, cancel := cleanupContext()
+		defer cancel()
+		snapshotErr = r.saveInventory(cleanup, inventory, desired)
+		if snapshotErr == nil {
+			snapshotErr = r.finishRouteWrite(cleanup)
+		}
 	}
-	if inventory.Report().State == "partial" {
+	if snapshotErr != nil {
+		result.Status = "applied_with_recovery_warning"
+		r.tracker.CompleteInventoryPersistenceFailure(stats)
+	} else if degraded {
 		r.tracker.CompleteDiscoveryIncomplete(stats)
 	} else {
 		r.tracker.CompleteSuccess(stats)
@@ -238,7 +307,7 @@ func (s *ManagedServers) Change(ctx context.Context, change ServerChange, previe
 }
 
 func validateServerChange(change ServerChange) error {
-	if change.Revision < 0 || len(change.ID) > 128 || len(change.PrimaryHostname) > 253 || len(change.Aliases) > 32 {
+	if (change.RequestID != "" && (change.ID != "" || len(change.RequestID) != 36)) || change.Revision < 0 || len(change.ID) > 128 || len(change.PrimaryHostname) > 253 || len(change.Aliases) > 32 {
 		return routepolicy.ErrInvalid
 	}
 	for _, alias := range change.Aliases {

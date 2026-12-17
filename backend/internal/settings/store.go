@@ -94,8 +94,8 @@ func (s *Store) Save(value Settings) error {
 // StageSetup records a safe, retryable setup candidate. It intentionally does
 // not make the candidate active or mark setup as complete.
 func (s *Store) StageSetup(value Settings) (string, error) {
-	if value.PelicanSecretName == "" {
-		return "", errors.New("stage pending setup: Pelican secret reference is required")
+	if (value.PelicanSecretName == "") == (value.PelicanCiphertext == "") {
+		return "", errors.New("stage pending setup: select one protected Pelican credential")
 	}
 	bytes := make([]byte, 16)
 	if _, err := rand.Read(bytes); err != nil {
@@ -109,15 +109,16 @@ func (s *Store) StageSetup(value Settings) (string, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`
-		INSERT INTO pending_setup (id, pelican_url, pelican_secret_name, router_domain, generation, updated_at)
-		VALUES (1, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		INSERT INTO pending_setup (id, pelican_url, pelican_secret_name, router_domain, generation, pelican_ciphertext, updated_at)
+		VALUES (1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(id) DO UPDATE SET
 			pelican_url = excluded.pelican_url,
 			pelican_secret_name = excluded.pelican_secret_name,
 			router_domain = excluded.router_domain,
 			generation = excluded.generation,
+            pelican_ciphertext = excluded.pelican_ciphertext,
 			updated_at = CURRENT_TIMESTAMP
-	`, value.PelicanURL, value.PelicanSecretName, value.RouterDomain, generation); err != nil {
+	`, value.PelicanURL, value.PelicanSecretName, value.RouterDomain, generation, value.PelicanCiphertext); err != nil {
 		return "", fmt.Errorf("stage pending setup: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -138,9 +139,9 @@ func (s *Store) PromotePendingSetup(generation string) error {
 
 	var value Settings
 	if err := tx.QueryRow(`
-		SELECT pelican_url, pelican_secret_name, router_domain
+		SELECT pelican_url, pelican_secret_name, router_domain, pelican_ciphertext
 		FROM pending_setup WHERE id = 1 AND generation = ?
-	`, generation).Scan(&value.PelicanURL, &value.PelicanSecretName, &value.RouterDomain); err != nil {
+	`, generation).Scan(&value.PelicanURL, &value.PelicanSecretName, &value.RouterDomain, &value.PelicanCiphertext); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -196,21 +197,22 @@ func saveValues(writer settingWriter, value Settings, complete bool) error {
 	if complete {
 		values = append(values, struct{ key, value string }{KeySetupCompleted, strconv.FormatBool(true)})
 	}
+	credentialKey, credential := KeyPelicanAPIKey, value.PelicanAPIKey
 	if value.PelicanSecretName != "" {
-		values = append(values, struct{ key, value string }{KeyPelicanSecretName, value.PelicanSecretName})
-	} else {
-		values = append(values, struct{ key, value string }{KeyPelicanAPIKey, value.PelicanAPIKey})
+		credentialKey, credential = KeyPelicanSecretName, value.PelicanSecretName
 	}
+	if value.PelicanCiphertext != "" {
+		credentialKey, credential = KeyPelicanCiphertext, value.PelicanCiphertext
+	}
+	values = append(values, struct{ key, value string }{credentialKey, credential})
 
 	for _, setting := range values {
 		if err := setValue(writer, setting.key, setting.value); err != nil {
 			return fmt.Errorf("save %q: %w", setting.key, err)
 		}
 	}
-	if value.PelicanSecretName != "" {
-		if _, err := writer.Exec(`DELETE FROM settings WHERE key = ?`, KeyPelicanAPIKey); err != nil {
-			return fmt.Errorf("remove legacy Pelican credential: %w", err)
-		}
+	if _, err := writer.Exec(`DELETE FROM settings WHERE key IN (?, ?, ?) AND key <> ?`, KeyPelicanAPIKey, KeyPelicanSecretName, KeyPelicanCiphertext, credentialKey); err != nil {
+		return fmt.Errorf("clear previous credential storage: %w", err)
 	}
 	return nil
 }
@@ -239,6 +241,12 @@ func (s *Store) Load() (Settings, error) {
 	if err == nil {
 		result.PelicanSecretName = pelicanSecretName
 	}
+
+	ciphertext, err := s.Get(KeyPelicanCiphertext)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return Settings{}, fmt.Errorf("load encrypted Pelican credential: %w", err)
+	}
+	result.PelicanCiphertext = ciphertext
 
 	routerDomain, err := s.Get(KeyRouterDomain)
 	if err != nil {

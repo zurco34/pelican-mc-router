@@ -32,10 +32,18 @@ func (i *Inventory) Refresh(ctx context.Context) error {
 		i.mu.RLock()
 		previous := cloneInventoryServers(i.servers)
 		lastComplete := i.report.LastCompleteAt
+		previousPanels := append([]discovery.PanelReport{}, i.report.Panels...)
 		i.mu.RUnlock()
 		report := source.Scan(ctx, previous)
 		if report.LastCompleteAt.IsZero() {
 			report.LastCompleteAt = lastComplete
+		}
+		for j := range report.Panels {
+			for _, prior := range previousPanels {
+				if prior.ID == report.Panels[j].ID && report.Panels[j].LastSuccessAt.IsZero() {
+					report.Panels[j].LastSuccessAt = prior.LastSuccessAt
+				}
+			}
 		}
 		i.mu.Lock()
 		i.report = report

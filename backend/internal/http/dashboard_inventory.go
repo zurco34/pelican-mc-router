@@ -82,7 +82,50 @@ func (s *Server) dashboardPage(page string) http.HandlerFunc {
 				(s.dashboardAuth == nil || s.dashboardAuth.AuthorizeOperator(ctx, r) == nil)
 		}
 		switch page {
-		case "settings":
+		case "panels":
+			if s.panels != nil {
+				model.Panels, err = s.panels.Panels(ctx)
+			}
+			if s.panels == nil || err != nil {
+				model.StatusUnavailable = true
+				status = http.StatusServiceUnavailable
+			}
+		case "public-status":
+			if s.publicStatus != nil {
+				model.PublicStatus, err = s.publicStatus.Settings(ctx)
+			}
+			if s.publicStatus == nil || err != nil {
+				model.StatusUnavailable = true
+				status = 503
+			} else {
+				byID := make(map[string][]string)
+				for _, route := range model.Inventory.Routes {
+					byID[route.ServerUUID] = append(byID[route.ServerUUID], route.Hostname)
+				}
+				model.PublicChoices = []publicChoice{}
+				for _, server := range model.Inventory.Servers {
+					if domains := byID[server.UUID]; len(domains) > 0 {
+						model.PublicChoices = append(model.PublicChoices, publicChoice{ID: server.UUID, Name: server.Name, Domains: domains})
+					}
+				}
+			}
+		case "dns":
+			if s.dnsManagement != nil {
+				model.DNS, err = s.dnsManagement.Snapshot(ctx)
+			}
+			if s.dnsManagement == nil || err != nil {
+				model.StatusUnavailable = true
+				status = 503
+			}
+		case "notifications":
+			if s.notifications != nil {
+				model.Notifications, err = s.notifications.Snapshot(ctx)
+			}
+			if s.notifications == nil || err != nil {
+				model.StatusUnavailable = true
+				status = 503
+			}
+		case "settings", "pelican":
 			if s.configuration == nil {
 				model.StatusUnavailable = true
 				status = 503

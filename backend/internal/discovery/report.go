@@ -16,6 +16,7 @@ import (
 
 type Entry struct {
 	UUID         string    `json:"uuid"`
+	PanelID      string    `json:"panel_id,omitempty"`
 	Name         string    `json:"name"`
 	Identifier   string    `json:"identifier"`
 	NodeID       int       `json:"node_id"`
@@ -47,6 +48,7 @@ type Report struct {
 	Entries        []Entry                  `json:"entries"`
 	Eggs           []Egg                    `json:"eggs"`
 	Servers        []models.MinecraftServer `json:"-"`
+	Panels         []PanelReport            `json:"panels,omitempty"`
 }
 
 // Scan isolates server-local errors and carries prior facts when absence or
@@ -87,10 +89,15 @@ func (s *Service) Scan(ctx context.Context, previous []models.MinecraftServer) R
 		report.Reason = "listing_unconfirmed"
 	}
 	byID := map[string]pelican.ServerResource{}
-	for _, server := range servers {
+	for i, server := range servers {
 		id := server.Attributes.UUID
 		if id == "" {
 			return failedReport(report, previous, "invalid_server_identity")
+		}
+		if s.serverIdentity != nil {
+			id = s.serverIdentity(id)
+			server.Attributes.UUID = id
+			servers[i] = server
 		}
 		if _, duplicate := byID[id]; duplicate {
 			return failedReport(report, previous, "duplicate_server_identity")
@@ -440,6 +447,8 @@ func ReasonText(reason string) string {
 		return "Panel omitted pagination metadata"
 	case "server_list_unavailable":
 		return "Pelican server listing failed"
+	case "panel_discovery_incomplete":
+		return "At least one Pelican panel has incomplete discovery"
 	case "eggs_unavailable":
 		return "Pelican egg listing failed"
 	case "policy_unavailable":

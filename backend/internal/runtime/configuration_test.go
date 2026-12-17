@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zurco34/pelican-mc-router/internal/credentials"
 	"github.com/zurco34/pelican-mc-router/internal/discovery"
 	"github.com/zurco34/pelican-mc-router/internal/management"
 	"github.com/zurco34/pelican-mc-router/internal/pelican"
@@ -44,6 +46,10 @@ func newConfigurationFixture(t *testing.T, engine string, bootstrap bool) *confi
 	f := &configurationFixture{}
 	f.panel = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.reads.Add(1)
+		if r.Header.Get("Authorization") == "Bearer synthetic-denied-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if f.mode.Load() == 1 {
 			http.Error(w, "synthetic upstream unavailable", 503)
 			return
@@ -302,5 +308,53 @@ func TestConfigurationChangesSerializeAndInvalidDestinationsFail(t *testing.T) {
 	bad.Configuration.PanelURL = "https://unauthorized.example.test/api/application"
 	if _, err := f.manager.Change(t.Context(), bad, true, false); !errors.Is(err, management.ErrPanelPolicy) {
 		t.Fatal("panel policy bypassed")
+	}
+}
+
+func TestEncryptedBootstrapAndFailedCredentialRotationKeepWorkingConnection(t *testing.T) {
+	f := newConfigurationFixture(t, "mc-router", true)
+	vault, err := credentials.New([]byte(base64.StdEncoding.EncodeToString(make([]byte, 32))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.refresh.WithCredentialVault(vault)
+	change := f.change(t)
+	change.Configuration.PanelURL = f.panel.URL
+	change.Configuration.RouterDomain = "mc.example.test"
+	change.PelicanAPIKey = "synthetic-first-key"
+	if err := f.manager.TestPanel(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := f.manager.Change(t.Context(), change, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.PreviewToken = preview.PreviewToken
+	if _, err := f.manager.Change(t.Context(), change, false, true); err != nil {
+		t.Fatal(err)
+	}
+	active, err := f.settings.Load()
+	if err != nil || active.PelicanAPIKey != "" || active.PelicanSecretName != "" || active.PelicanCiphertext == "" || strings.Contains(active.PelicanCiphertext, change.PelicanAPIKey) {
+		t.Fatal("credential was not persisted exclusively as ciphertext", err)
+	}
+	if err := f.refresh.Refresh(t.Context()); err != nil {
+		t.Fatal("encrypted credential not usable from SQLite", err)
+	}
+	snapshot, err := f.manager.Snapshot(t.Context())
+	exported, _ := json.Marshal(snapshot)
+	if err != nil || !snapshot.CredentialConfigured || strings.Contains(string(exported), change.PelicanAPIKey) || strings.Contains(string(exported), active.PelicanCiphertext) {
+		t.Fatal("credential appeared in the readable configuration", err)
+	}
+	change = f.change(t)
+	change.PelicanAPIKey = "synthetic-denied-key"
+	if err := f.manager.TestPanel(t.Context(), change); !errors.Is(err, management.ErrPanelAuthentication) {
+		t.Fatal("failed credentials were not identified", err)
+	}
+	if _, err := f.manager.Change(t.Context(), change, true, false); err == nil {
+		t.Fatal("invalid replacement accepted")
+	}
+	after, err := f.settings.Load()
+	if err != nil || after != active {
+		t.Fatal("failed replacement changed durable configuration", err)
 	}
 }

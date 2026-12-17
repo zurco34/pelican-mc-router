@@ -59,6 +59,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("retry.attempts", 3)
 	v.SetDefault("retry.initial_backoff", 200*time.Millisecond)
 	v.SetDefault("retry.max_backoff", 2*time.Second)
+	v.SetDefault("secrets.encryption_key_directory", "")
 	v.SetDefault("secrets.directory", "/run/secrets/pelican-mc-router")
 	v.SetDefault("secrets.bootstrap_token_name", "bootstrap-token")
 
@@ -72,6 +73,11 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("management.panel_cidrs", "")
 	v.SetDefault("management.panel_dns_suffixes", "")
+	v.SetDefault("dns_automation.cidrs", "")
+	v.SetDefault("dns_automation.dns_suffixes", "")
+	v.SetDefault("notifications.cidrs", "")
+	v.SetDefault("notifications.dns_suffixes", "")
+	v.SetDefault("monitoring.retention_days", 30)
 	v.SetDefault("monitoring.interval", 60*time.Second)
 	v.SetDefault("monitoring.timeout", 3*time.Second)
 	v.SetDefault("monitoring.concurrency", 4)

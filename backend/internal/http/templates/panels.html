@@ -1,0 +1,43 @@
+{{define "pelican-panels"}}
+<div class="title-row"><h1>Pelican Panels</h1>{{if and .CanConfigure .Panels}}<button type="button" class="primary" id="add-panel">Add panel</button>{{end}}</div>
+{{if .Panels}}
+<section class="card table-card" aria-label="Pelican Panel connections">
+  <table aria-label="Pelican Panel connections">
+    <thead><tr><th scope="col">Panel</th><th scope="col">Base domain</th><th scope="col">Discovery</th><th scope="col">Last complete</th><th scope="col">Actions</th></tr></thead>
+    <tbody>{{range .Panels}}<tr>
+      <td><strong>{{.Name}}</strong><div class="muted break-anywhere">{{.URL}}</div></td>
+      <td data-label="Base domain"><code>{{.BaseDomain}}</code></td>
+      <td data-label="Discovery"><span class="badge {{if eq .Status "complete"}}ok{{else}}unknown{{end}}">{{.Status}}</span>
+        {{if .Reason}}<div>{{discoveryReason .Reason}}</div>{{end}}</td>
+      <td data-label="Last complete">{{template "time" .LastCompleteDiscovery}}</td>
+      <td data-label="Actions">{{if eq .ID "primary"}}<a href="/dashboard/pelican">Connection</a>
+        {{else if $.CanConfigure}}<button type="button" class="edit-panel" data-panel="{{json .}}" aria-label="Configure {{.Name}}">Configure</button>{{else}}—{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+</section>
+{{else}}<section class="card empty"><h2>No panel configured</h2><p>Complete initial setup to connect a primary panel.</p><a href="/setup">Open setup</a></section>{{end}}
+{{if and .CanConfigure .Panels}}
+<section class="card management-section" id="panel-editor" hidden>
+  <div class="card-heading"><h2 id="panel-editor-title" tabindex="-1">Add panel</h2></div>
+  <form id="panel-form" class="management-form">
+    <fieldset id="panel-fields">
+      <label>Name<input name="panel_name" required maxlength="80"></label>
+      <label>Panel URL<input name="url" type="url" required maxlength="2048" placeholder="https://panel.example.net"></label>
+      <label>Application API key<input name="api_key" type="password" data-credential disabled autocomplete="new-password" maxlength="1024" aria-describedby="panel-key-help"></label>
+      <p id="panel-key-help" class="muted">Leave blank to retain a saved key. A new panel or URL requires a key and the deployment encryption keyring.</p>
+      <label>Minecraft base domain<input name="base_domain" required maxlength="249" placeholder="games.example.net"></label>
+      <label>Minecraft egg IDs, comma-separated<input name="egg_ids" placeholder="12, 18"></label>
+      <label>Node wildcard fallbacks, one node ID = host per line<textarea name="node_fallbacks" rows="3"></textarea></label>
+      <label class="check"><input name="enabled" type="checkbox" checked> Enable discovery and routing</label>
+      <div class="toolbar">
+        <button type="submit" class="primary">Save panel</button>
+        <button type="button" id="test-panel">Test connection</button>
+        <button type="button" id="remove-panel" hidden>Remove panel</button>
+        <button type="button" id="cancel-panel">Cancel</button>
+      </div>
+    </fieldset>
+    <p role="status" id="panel-message"></p>
+  </form>
+</section>
+{{end}}
+{{end}}

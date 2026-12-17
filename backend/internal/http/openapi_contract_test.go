@@ -71,7 +71,7 @@ func TestOpenAPIContractMatchesRegisteredRoutes(t *testing.T) {
 		if !registered[route] {
 			t.Errorf("OpenAPI route %s is not registered", route)
 		}
-		if route != "GET /health" && route != "GET /ready" && route != "GET /metrics" && route != "GET /setup" && (operation.Security == nil || len(*operation.Security) == 0) {
+		if route != "GET /health" && route != "GET /ready" && route != "GET /metrics" && route != "GET /setup" && route != "GET /status" && (operation.Security == nil || len(*operation.Security) == 0) {
 			t.Errorf("management route %s has no security requirement", route)
 		}
 	}
@@ -188,6 +188,7 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 
 	classes := map[string]string{
 		"GET /health":                                "public",
+		"GET /status":                                "public",
 		"GET /ready":                                 "public",
 		"GET /metrics":                               "public",
 		"GET /api/v1/setup":                          "bootstrapBearer",
@@ -195,6 +196,11 @@ func TestOpenAPIRouteAuthorizationClassesAreExplicit(t *testing.T) {
 		"GET /api/v1/status":                         "oidcBearer",
 		"GET /":                                      "oidcBearer",
 		"GET /dashboard/servers":                     "oidcBearer",
+		"GET /dashboard/panels":                      "oidcBearer",
+		"GET /api/v1/panels":                         "oidcBearer",
+		"PUT /api/v1/panels":                         "oidcBearer",
+		"POST /api/v1/panels/test":                   "oidcBearer",
+		"DELETE /api/v1/panels/{id}":                 "oidcBearer",
 		"GET /dashboard/servers/{serverUUID}":        "oidcBearer",
 		"GET /dashboard/routes":                      "oidcBearer",
 		"GET /api/v1/inventory":                      "oidcBearer",
@@ -300,8 +306,15 @@ func TestOpenAPIManagedServerResponseSchemas(t *testing.T) {
 			if method == http.MethodGet {
 				continue
 			}
-			if len(operation.Parameters) != 1 || operation.Parameters[0].Value.Name != dashboardCSRFHeader || !operation.Parameters[0].Value.Required {
+			count := 1
+			if path == "/api/v1/server-configurations" {
+				count = 2
+			}
+			if len(operation.Parameters) != count || operation.Parameters[0].Value.Name != dashboardCSRFHeader || !operation.Parameters[0].Value.Required {
 				t.Fatal("mutation CSRF contract missing")
+			}
+			if count == 2 && (operation.Parameters[1].Value.Name != "Idempotency-Key" || operation.Parameters[1].Value.Required) {
+				t.Fatal("registration retry contract missing")
 			}
 		}
 	}

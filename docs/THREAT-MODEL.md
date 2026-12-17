@@ -11,7 +11,8 @@ private routing-backend control plane.
 
 - Bootstrap setup is limited to an uninitialized database and mounted bearer
   token; subsequent management access requires configured authorization.
-- New Pelican credentials are file references, not request-body secrets.
+- Pelican credentials use mounted files or encrypted browser provisioning with a
+  separate keyring.
 - Operational endpoints are unauthenticated by design and must be protected by
   deployment network boundaries.
 - Public operational responses, logs, metrics, history, fixtures, and alerts
@@ -132,3 +133,59 @@ state. Cached status pointers are detached across readers. The real OIDC
 issuer/JWKS and both real routing engines are exercised in automated tests.
 Trusted local filesystem administration and the one-writer boundary remain
 explicit assumptions, including responsiveness of mounted filesystems.
+
+## Browser-provisioned Pelican credentials
+
+Browser writes use the existing operator or mounted bootstrap authorization,
+CSRF and action limits. Explicit panel CIDR/DNS policy pins outbound connections
+and the client refuses redirects. AES-256-GCM with random nonces protects
+credentials in snapshots of SQLite, including pending setup. Associated data
+binds ciphertext to the exact panel URL. The independently mounted owner-only
+keyring must stay outside the database and API secret directory. Credential
+material is limited to the write request, internal client and protected
+ciphertext. Export, history, logs, metrics and dashboards omit it. A failed
+replacement leaves the working connection unchanged. The host and trusted
+authentication proxy remain responsible for protecting request bodies.
+
+## Notifications, DNS and public status
+
+Operators configure ordinary HTTPS or Discord webhooks under the deployment
+notification policy. Every DNS answer must be authorized and the connection
+uses a pinned literal. Credentials remain within encrypted storage and the
+outbound request. Discord messages suppress mentions, payloads contain only
+event types and bounded counts, and a durable queue applies grouping and
+cooldowns. Retries after an ambiguous remote response can still duplicate a
+notification. Webhook history stores sanitized outcomes.
+
+DNS automation is disabled by default and connects to the fixed Cloudflare API
+through an authorized, pinned transport. Preview performs reads. The controller
+uses a durable ownership record, provider record ID and ownership comment when
+mutating records. Provider tokens need access only to the managed zones. Keep
+one writer for records managed by the controller.
+
+Public status is disabled by default. The data path reads a separate cached
+projection of explicitly selected route hostnames and operator-provided display
+labels. Optional player counts are aggregate only. The page extracts version
+tokens from Minecraft responses and omits server-supplied banners. Deployment
+ingress controls whether the public and management paths share an origin.
+
+## Multi-panel boundary
+
+Additional panel endpoints use deployment-authorized transport, credential
+encryption bound to connection ID and URL, and masked API responses. Secondary
+allocations pass the destination policy before use. This applies even when the
+allocation comes directly from Pelican. Panel scopes isolate inventories and
+override identities. Hostname collision and backend ownership checks remain
+global. A persisted SQLite marker records interrupted route writes and makes
+recovery visible before an operator can issue another change.
+
+## Dependency and build controls
+
+Workflow actions pin verified upstream commit IDs. The Dockerfile pins the
+multi-architecture manifests for both base images and the BuildKit frontend.
+Dependency updates propose reviewable changes. The regular CI and scheduled
+scan use the Go vulnerability database. Registry, runner and APK dependencies
+can still change across builds. Production publication retains source-bound
+owner approval and validates the approved commit.
+
+[GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use) · [Go vulnerability database](https://go.dev/doc/security/vuln/database)

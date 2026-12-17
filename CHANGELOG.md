@@ -1,5 +1,23 @@
 # Changelog
 
+## Next-generation candidate
+
+- Retain authorized independent manual edits when the primary panel connection cannot initialize. Preserve fresh monitoring samples across incomplete scans.
+- Require a secure browser context for every credential field and add an optional interactive Compose installation helper.
+
+- Commit managed server changes and recovery snapshots atomically. Record pending route writes and persist a recovery warning after interrupted or unsuccessful compensation.
+- Allow validated independent manual changes during Pelican outages when compatible cached inventory is available. Keep unrelated routes and prevent duplicate browser retries through stable registration identities.
+- Rotate monitoring across large inventories and time-limited scans.
+- Add guided setup and a dedicated Pelican connection page with bounded permissions testing and optional encrypted browser credential rotation.
+- Add bounded SQLite monitoring history, responsive per-server graphs and control-plane incident totals.
+- Add encrypted Discord/HTTPS webhook settings, event grouping, bounded retries and delivery history.
+- Add optional Cloudflare DNS automation with encrypted tokens, read-only previews, ownership-aware convergence and drift checks.
+- Add an optional public status page with explicit server publication, branding and player/version visibility controls.
+- Add multiple Pelican panels, panel-scoped identities, independent discovery rules and credentials, and a combined filterable inventory.
+- Group management navigation by task, refine mobile controls and clarify setup progress and related settings.
+- Omit arbitrary Minecraft version banners from public status. Exclude local secrets and SQLite files from build contexts.
+- Pin CI actions and container base manifests, add scheduled Go vulnerability scanning and dependency update PRs, and exercise mobile navigation and appearance in Firefox.
+
 ## v2.0.0
 
 - Complete the automatic/manual Minecraft routing management platform with the functionality in the approved v1.2.0–v1.7.0 milestones below.

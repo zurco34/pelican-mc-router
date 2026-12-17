@@ -30,6 +30,11 @@ authorization classes and actual inventory responses.
 
 ## Browser
 
+Use `DASHBOARD_FIREFOX=1` with Playwright Firefox installed to add the Gecko
+theme, mobile overflow, filtering and keyboard navigation smoke test. CI runs
+these checks alongside the Chromium workflows. Set `DASHBOARD_AXE` to an
+installed axe-core script for WCAG checks during the Chromium workflows.
+
 From the repository root, use an isolated test environment. Python and
 Playwright are development tools only. The test build tag starts ephemeral
 loopback Go servers with synthetic discovery, real planning, test authorizers
@@ -183,6 +188,68 @@ Podman; Docker/QEMU executes both architectures in CI.
 
 The current screenshot set under `docs/screenshots/v2.0.0` is produced by all
 four browser workflows and their existing screenshot environment variables.
+
+## Next-generation acceptance
+
+Rehearse the real old/candidate/old binaries with both supported upgrade sources.
+The v2.0.0 fixture checks that existing manual destinations, policy revisions and
+aliases survive the round trip. Both fixtures exercise restart, SQLite integrity,
+backup and restore, and future-schema refusal.
+
+```bash
+PMR_TEST_ENGINE=podman ./scripts/upgrade-recovery-test.sh v1.1.0
+PMR_TEST_ENGINE=podman ./scripts/upgrade-recovery-test.sh v2.0.0
+```
+
+The candidate passed all Go gates, OpenAPI contract checks, 13 release-control
+tests and actionlint, and a Go vulnerability scan with no findings. Local tests
+also passed Chromium with axe, Firefox smoke, both Compose model checks,
+Podman Compose smoke and a fresh application-driven setup and reconciliation,
+the real mc-router and Infrared integration tests, and both actual-version
+upgrade and recovery rehearsals. Panel isolation, credential rotation,
+transactional failure and fake Cloudflare/webhook provider paths are covered by
+the Go and browser suites. The draft CI jobs validate Docker and the amd64 and
+arm64 production images. [Candidate checks](https://github.com/zurco34/pelican-mc-router/pull/132/checks)
+
+### Candidate performance
+
+Local measurements used Go 1.26.12 on Linux amd64 with a Ryzen 5 3600X and four
+Go worker threads. Benchmark numbers are the median of three synthetic runs.
+They exclude upstream HTTP latency and proxy traffic.
+
+| Operation | Time | Resource use |
+| --- | ---: | ---: |
+| Plan 10,000 servers with one alias each | 8.83 ms | 7.65 MB allocated |
+| Snapshot 10,000 cached servers with parallel readers | 0.43 ms | 2.16 MB allocated |
+| Load one server's 30-day graph from 250,000 stored buckets | 11.42 ms | 35 KB allocated, SQLite page footprint 21.45 MB |
+| Fresh, unconfigured amd64 production container | — | 35.61 MB local image, 21.9 MiB application RSS |
+
+Reproduce the Go measurements from `backend`:
+
+```bash
+GOMAXPROCS=4 GOTOOLCHAIN=go1.26.12 go test -p=1 -run='^$' \
+  -bench='Benchmark(PlanInventory|InventorySnapshot|HistoryThirtyDays)$' \
+  -benchmem -benchtime=400ms -count=3 ./internal/router ./internal/runtime ./internal/monitoring
+```
+
+For a container measurement, run `scripts/image-smoke-test.py --measure` with
+the local image, its source revision and platform. The process RSS sample is
+taken after startup in an empty, disposable deployment.
+
+### Pre-release quality pass
+
+The runtime tests simulate primary DNS and mounted-credential failures and
+cover compatible snapshots, destination authorization and hostname ownership.
+Monitoring tests cover canceled scans, temporary inventory read failures,
+expiration, changed targets and the cache limit. The management browser suite
+checks blocked fields at an ordinary HTTP hostname, local loopback, and an
+HTTPS endpoint that forwards requests to the application without TLS.
+
+`python3 -m unittest discover -s scripts/testing -p 'test_*.py'` includes the
+installer tests. They verify private permissions, separate generated
+credentials, non-secret Compose settings, unsafe input rejection and no
+overwrite. Validate a generated stack with
+`docker compose -f docker-compose.yml -f docker-compose.credentials.yml config --quiet`.
 Go/browser tests still use synthetic credentials and separate private loopback
 fixtures; no production deployment or live panel credentials are required.
 See [release procedure](RELEASING.md) and [v2 checklist](milestones/v2.0.0-release.md).

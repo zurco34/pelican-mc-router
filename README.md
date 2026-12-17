@@ -70,13 +70,18 @@ and monitoring need their own explicit CIDR/DNS policies. Generated routes are
 | Installation, secrets, upgrade, verified backup/restore | [Deployment](docs/DEPLOYMENT.md) |
 | Deployment settings and live runtime options | [Configuration](docs/CONFIGURATION.md) |
 | Browser setup, Settings, import/export, activity | [Administration](docs/MANAGEMENT.md) |
+| Additional Pelican connections, panel inventory and outage isolation | [Multiple panels](docs/MULTIPLE-PANELS.md) |
 | Manual servers, overrides, aliases, linking, ownership | [Server management](docs/MANUAL-SERVERS.md) |
 | Custom eggs, ignored servers, fallbacks and stale inventory | [Discovery](docs/DISCOVERY.md) |
 | Availability, DNS/SRV, connectivity and routing evidence | [Diagnostics](docs/DIAGNOSTICS.md) |
+| Optional public Minecraft status and publication controls | [Public status](docs/PUBLIC-STATUS.md) |
 | Symptoms and recovery actions | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | API contract and compatibility | [OpenAPI](docs/api/openapi.yaml), [API policy](docs/API-COMPATIBILITY.md) |
 | Supported platforms, versions and limitations | [Support policy](docs/DEPLOYMENT-SUPPORT-POLICY.md) |
 | Release changes and migration notes | [Release notes](docs/releases/v2.0.0.md), [changelog](CHANGELOG.md) |
+| Next-generation candidate evaluation, upgrades and rollback | [Candidate guide](docs/releases/next-generation-candidate.md) |
+| Prepare a fresh installation interactively | [Installation helper](docs/DEPLOYMENT.md#prepare-a-fresh-installation-interactively) |
+| Vulnerability disclosure and deployment boundaries | [Security policy](SECURITY.md), [threat model](docs/THREAT-MODEL.md) |
 
 `/health` is liveness, `/ready` is readiness, and `/metrics` exposes bounded
 Prometheus labels. Keep these operational endpoints private at the deployment
@@ -101,3 +106,10 @@ PELICAN_MC_ROUTER_IMAGE=pelican-mc-router:local docker compose up -d --build
 [Architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md),
 [hardening evidence](docs/HARDENING.md), [release procedure](docs/RELEASING.md)
 and the [master roadmap](docs/ROADMAP.md) document implementation and delivery.
+
+## Next-generation candidate
+
+The draft candidate adds durable route recovery and permits safe independent
+manual edits during panel outages. It also adds guided setup and optional
+browser-provisioned encrypted Pelican credentials. See the [development checklist](docs/NEXT-GENERATION.md)
+and [credential guide](docs/MANAGEMENT.md#guided-setup-and-pelican-connection).

@@ -33,7 +33,7 @@
 {{end}}
 
 {{define "servers"}}
-<section class="card table-card" aria-label="Minecraft server inventory">
+<section class="card table-card inventory-card" aria-label="Minecraft server inventory">
   {{if .Servers}}
     <div class="toolbar">
       <label class="search">
@@ -48,6 +48,14 @@
           <option value="excluded">Excluded</option>
           <option value="suspended">Suspended</option>
           <option value="unknown">Unknown</option>
+        </select>
+        {{template "icon" "down"}}
+      </label>
+      <label class="filter">
+        <span class="sr">Pelican panel</span>
+        <select id="inventory-panel">
+          <option value="all">All panels</option>
+          {{range .PanelChoices}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
         </select>
         {{template "icon" "down"}}
       </label>
@@ -72,7 +80,7 @@
       </thead>
       <tbody>
         {{range .Servers}}
-          <tr data-state="{{.RoutingState}}" data-uuid="{{.UUID}}" {{if .IsExcluded}}data-excluded{{end}}>
+          <tr data-state="{{.RoutingState}}" data-uuid="{{.UUID}}" data-panel="{{.PanelID}}" {{if .IsExcluded}}data-excluded{{end}}>
             <td data-sort-value="{{.Name}}">
               <div class="server-name">
                 <span class="tile">{{template "icon" "box"}}</span>
@@ -80,6 +88,7 @@
                   <a href="/dashboard/servers/{{.UUID}}">{{or .Name .Identifier .UUID}}</a>
                   {{if .Stale}}<span class="badge unknown">Stale discovery</span>{{end}}
                   <code class="identifier">{{if eq .Mode "manual"}}Manual{{else}}{{or .Identifier "—"}}{{if eq .Mode "override"}} · Override{{end}}{{end}}</code>
+                  <span class="identifier">{{.PanelName}}</span>
                 </div>
               </div>
             </td>
@@ -102,7 +111,7 @@
     </table>
     <div id="no-results" class="empty" hidden>
       <h2>No matching servers</h2>
-      <p>Try a different search or routing state.</p>
+      <p>Try a different search, panel or routing state.</p>
       <button type="button" id="clear-filters">Clear filters</button>
     </div>
     <p id="visible-count" role="status">{{len .Servers}} servers</p>
@@ -142,6 +151,7 @@
       <dt>Identifier</dt><dd>{{if .Identifier}}{{template "copy" .Identifier}}{{else}}—{{end}}</dd>
       <dt>Last observed</dt><dd>{{template "time" .DiscoveryAt}}{{if .Stale}} · Stale{{end}}</dd>
       <dt>Configuration mode</dt><dd class="capitalize">{{.Mode}}</dd>
+      <dt>Panel</dt><dd>{{.PanelName}}</dd>
       {{if ne .Mode "manual"}}<dt>Node ID</dt><dd>{{.NodeID}}</dd>
       <dt>Egg ID</dt><dd>{{.EggID}}</dd>
       <dt>Allocation ID</dt><dd>{{.AllocationID}}</dd>

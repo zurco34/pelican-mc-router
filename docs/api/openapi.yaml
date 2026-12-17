@@ -8,8 +8,9 @@ info:
     metadata on every endpoint. Cross-site and same-site cross-origin requests
     are rejected. Legacy bearer clients without Origin or Sec-Fetch-Site remain
     compatible on setup, settings and route-policy mutations. New mutation APIs
-    always require the CSRF header. Preserve browser metadata at the SSO proxy;
-    CORS is not enabled.
+    always require the CSRF header. Browser credential submission also requires
+    an HTTPS or loopback origin. Preserve the public Host, Origin and Fetch
+    Metadata at the SSO proxy. CORS is disabled.
 paths:
   /:
     get:
@@ -119,7 +120,12 @@ paths:
       operationId: registerManualServer
       summary: Register an independent server and reconcile (operator)
       security: [{oidcBearer: []}]
-      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      parameters:
+        - {$ref: '#/components/parameters/ManagementCSRF'}
+        - name: Idempotency-Key
+          in: header
+          schema: {type: string, format: uuid}
+          description: Optional stable registration identity. Resubmitting after application conflicts with the saved identity. Reload saved configurations before retrying.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ServerChangeRequest'}}}}
       responses:
         '201': {$ref: '#/components/responses/ServerChange'}
@@ -298,6 +304,283 @@ paths:
     get:
       operationId: dashboardActivity
       summary: Authenticated activity page (viewer)
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /status:
+    get:
+      operationId: publicMinecraftStatus
+      summary: Optional public status HTML with selected public fields.
+      security: []
+      responses:
+        '200': {description: Public status page, content: {text/html: {schema: {type: string}}}}
+        '404': {description: Public status disabled}
+        '503': {description: Rendering unavailable}
+  /dashboard/public-status:
+    get:
+      operationId: dashboardPublicStatusSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/public-status:
+    get:
+      operationId: getPublicStatusSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Private publication settings, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePublicStatusSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+      responses:
+        '200': {description: Saved publication settings, content: {application/json: {schema: {$ref: '#/components/schemas/PublicStatusSettings'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /dashboard/panels:
+    get:
+      operationId: dashboardPelicanPanels
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/panels:
+    get:
+      operationId: listPelicanPanels
+      security: [{oidcBearer: []}]
+      responses:
+        '200':
+          description: Private panel configuration and discovery status with credentials omitted
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/PanelView'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePelicanPanel
+      description: Requires an operator. Use an empty ID and revision zero to create a panel.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PanelChange'}
+      responses: &panelWriteResponses
+        '200':
+          description: Panel operation completed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PanelView'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/panels/test:
+    post:
+      operationId: testPelicanPanel
+      description: Requires an operator. Tests a proposed connection without saving it.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PanelChange'}
+      responses: *panelWriteResponses
+  /api/v1/panels/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+    delete:
+      operationId: removePelicanPanel
+      description: Requires an operator. The additional panel must be disabled and have no linked manual registrations.
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              additionalProperties: false
+              properties:
+                revision: {type: integer, minimum: 1}
+      responses:
+        '204': {description: Disabled panel removed}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /dashboard/dns:
+    get:
+      operationId: dashboardDNSManagement
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/dns:
+    get:
+      operationId: getDNSSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Credential-free DNS settings, content: {application/json: {schema: {$ref: '#/components/schemas/DNSSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: saveDNSSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSChange'}}}}
+      responses:
+        '204': {description: Reviewed DNS configuration saved}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/preview:
+    post:
+      operationId: previewDNSSettings
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSChange'}}}}
+      responses:
+        '200': {description: Read-only DNS plan, content: {application/json: {schema: {$ref: '#/components/schemas/DNSPreview'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/test:
+    post:
+      operationId: testDNSProvider
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DNSTest'}}}}
+      responses:
+        '200': {description: Accessible zones, content: {application/json: {schema: {type: object, properties: {zones: {type: array, items: {type: object, properties: {id: {type: string}, name: {type: string}}}}}}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/dns/reconcile:
+    post:
+      operationId: reconcileDNS
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      responses:
+        '204': {description: Saved owned records reconciled}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /dashboard/notifications:
+    get:
+      operationId: dashboardNotifications
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/notifications:
+    get:
+      operationId: readNotificationSettings
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {description: Credential-free notification settings and recent delivery history, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationSnapshot'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/notifications/{channel}:
+    parameters: [{$ref: '#/components/parameters/NotificationChannel'}]
+    put:
+      operationId: updateNotificationChannel
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationChange'}}}}
+      responses:
+        '200': {description: Saved notification channel, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationChannel'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/notifications/{channel}/test:
+    parameters: [{$ref: '#/components/parameters/NotificationChannel'}]
+    post:
+      operationId: testNotificationChannel
+      security: [{oidcBearer: []}]
+      parameters: [{$ref: '#/components/parameters/ManagementCSRF'}]
+      responses:
+        '204': {description: Test delivered to the saved destination}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /dashboard/monitoring:
+    get:
+      operationId: dashboardMonitoringHistory
+      summary: Viewer monitoring and incident history
+      security: [{oidcBearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Dashboard'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/DashboardUnavailable'}
+  /api/v1/monitoring/history:
+    get:
+      operationId: getMonitoringHistory
+      summary: Bounded aggregated server observations or global incident counts.
+      security: [{oidcBearer: []}]
+      parameters:
+        - {name: server_id, in: query, schema: {type: string, maxLength: 128}}
+        - {name: range, in: query, schema: {type: string, enum: [1h, 24h, 7d, 30d], default: 24h}}
+      responses:
+        '200': {description: Monitoring history, content: {application/json: {schema: {$ref: '#/components/schemas/MonitoringHistory'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /dashboard/pelican:
+    get:
+      operationId: dashboardPelicanConnection
+      summary: Authenticated Pelican connection status and operator controls
       security: [{oidcBearer: []}]
       responses:
         '200': {$ref: '#/components/responses/Dashboard'}
@@ -513,6 +796,7 @@ components:
       required: false
       description: Required when browser Origin or Sec-Fetch-Site is present. Legacy non-browser bearer clients may omit it. Cross-origin browser requests are refused even with the header.
       schema: {type: string, enum: ['1']}
+    NotificationChannel: {name: channel, in: path, required: true, schema: {type: string, enum: [discord, http]}}
     ManagementCSRF: {name: X-Pelican-MC-Router-CSRF, in: header, required: true, schema: {type: string, enum: ['1']}}
     HistoryLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}, description: Maximum events; defaults to 100.}
     ServerUUID: {name: serverUUID, in: path, required: true, schema: {type: string, minLength: 1}}
@@ -587,6 +871,151 @@ components:
               aliases: {type: array, maxItems: 32, items: {type: string, maxLength: 253}}
               excluded: {type: boolean}
               configuration: {anyOf: [{$ref: '#/components/schemas/ServerConfiguration'}, {type: 'null'}]}
+    PublicStatusSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, enabled, title, description, show_players, show_version, servers]
+      properties:
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        title: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 240}
+        show_players: {type: boolean}
+        show_version: {type: boolean}
+        servers:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, address]
+            properties:
+              id: {type: string, maxLength: 128}
+              name: {type: string, maxLength: 100}
+              address: {type: string, maxLength: 253}
+    DNSRecord:
+      type: object
+      required: [name, type, ttl]
+      properties:
+        name: {type: string}
+        type: {type: string}
+        ttl: {type: integer}
+        content: {type: string}
+        data:
+          type: object
+          properties:
+            priority: {type: integer}
+            weight: {type: integer}
+            port: {type: integer}
+            target: {type: string}
+    DNSDocument:
+      type: object
+      required: [enabled, records]
+      properties:
+        enabled: {type: boolean}
+        zone_id: {type: string}
+        zone_name: {type: string}
+        records: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DNSRecord'}}
+        revision: {type: integer, minimum: 0}
+    DNSChange:
+      allOf:
+        - {$ref: '#/components/schemas/DNSDocument'}
+        - type: object
+          properties:
+            api_token: {type: string, writeOnly: true, maxLength: 4096}
+            preview_token: {type: string}
+    DNSSnapshot:
+      allOf:
+        - {$ref: '#/components/schemas/DNSDocument'}
+        - type: object
+          properties:
+            available: {type: boolean}
+            credential_configured: {type: boolean}
+            state: {type: string}
+            checked_at: {type: [string, 'null'], format: date-time}
+    DNSTest:
+      type: object
+      properties:
+        api_token: {type: string, writeOnly: true, maxLength: 4096}
+        zone_id: {type: string}
+    DNSPreview:
+      type: object
+      properties:
+        conflict: {type: boolean}
+        preview_token: {type: string}
+        operations:
+          type: array
+          items:
+            type: object
+            properties:
+              action: {type: string, enum: [create, update, match, delete, forget, conflict]}
+              record: {$ref: '#/components/schemas/DNSRecord'}
+              current: {$ref: '#/components/schemas/DNSRecord'}
+    NotificationSnapshot:
+      type: object
+      properties:
+        available: {type: boolean}
+        channels: {type: array, items: {$ref: '#/components/schemas/NotificationChannel'}}
+        history:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              channel: {type: string}
+              event: {type: string}
+              count: {type: integer}
+              at: {type: string, format: date-time}
+              outcome: {type: string}
+    NotificationOptions:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        events:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [server_offline, server_recovered, panel_unavailable, panel_recovered, routing_failure, dns_mismatch, repeated_sync_failure, recovery_required]}
+        delay_seconds: {type: integer, minimum: 0, maximum: 3600}
+        cooldown_seconds: {type: integer, minimum: 15, maximum: 86400}
+        revision: {type: integer, minimum: 0}
+    NotificationChannel:
+      allOf:
+        - {$ref: '#/components/schemas/NotificationOptions'}
+        - type: object
+          properties:
+            id: {type: string, enum: [discord, http]}
+            credential_configured: {type: boolean}
+    NotificationChange:
+      allOf:
+        - {$ref: '#/components/schemas/NotificationOptions'}
+        - type: object
+          properties:
+            endpoint: {type: string, writeOnly: true, maxLength: 2048}
+    MonitoringHistory:
+      type: object
+      required: [range, points, retention_days, last_success, last_failure, uptime_seconds]
+      properties:
+        range: {type: string, enum: [1h, 24h, 7d, 30d]}
+        retention_days: {type: integer, minimum: 1, maximum: 30}
+        last_success: {type: [string, 'null'], format: date-time}
+        last_failure: {type: [string, 'null'], format: date-time}
+        uptime_seconds: {type: [integer, 'null'], minimum: 0}
+        points:
+          type: array
+          maxItems: 169
+          items:
+            type: object
+            properties:
+              from: {type: string, format: date-time}
+              online: {type: integer, minimum: 0}
+              offline: {type: integer, minimum: 0}
+              unknown: {type: integer, minimum: 0}
+              players: {type: [number, 'null']}
+              latency_ms: {type: [number, 'null']}
+              availability_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+              outage_seconds: {type: integer, minimum: 0}
+              routing_failures: {type: integer, minimum: 0}
+              discovery_failures: {type: integer, minimum: 0}
     ConfigurationSnapshot:
       type: object
       additionalProperties: false
@@ -595,6 +1024,8 @@ components:
         revision: {type: string, pattern: '^[a-f0-9]{64}$'}
         configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
         credential_configured: {type: boolean}
+        browser_credentials: {type: boolean}
+        last_discovery_success: {type: string, format: date-time}
         status: {type: string, enum: [unchanged, pending, applied, failed]}
         status_at: {type: string, format: date-time}
     ConfigurationChange:
@@ -605,6 +1036,7 @@ components:
         revision: {type: string, pattern: '^[a-f0-9]{64}$'}
         configuration: {$ref: '#/components/schemas/ConfigurationDocument'}
         pelican_secret_name: {type: string, maxLength: 128, description: Optional mounted credential reference. Never exported.}
+        pelican_api_key: {type: string, maxLength: 4096, writeOnly: true, description: Optional replacement key. Requires the separately mounted keyring and must not be combined with a mounted credential name.}
         preview_token: {type: string, maxLength: 64}
     ConfigurationResult:
       type: object
@@ -731,6 +1163,7 @@ components:
       required: [uuid, name, identifier, node_id, egg_id, allocation_id, state, reason, suspended, last_seen_at, stale, linked_uuid]
       properties:
         uuid: {type: string}
+        panel_id: {type: string}
         name: {type: string}
         identifier: {type: string}
         node_id: {type: integer}
@@ -762,6 +1195,52 @@ components:
         authoritative: {type: boolean}
         entries: {type: array, items: {$ref: '#/components/schemas/DiscoveryEntry'}}
         eggs: {type: array, items: {$ref: '#/components/schemas/DiscoveryEgg'}}
+        panels:
+          type: array
+          items:
+            type: object
+            required: [id, state, attempted_at, last_success_at]
+            properties:
+              id: {type: string}
+              state: {type: string, enum: [complete, partial, failed]}
+              reason: {type: string}
+              attempted_at: {type: string, format: date-time}
+              last_success_at: {type: string, format: date-time}
+    PanelChange:
+      type: object
+      required: [id, revision, name, url, base_domain, enabled, discovery]
+      additionalProperties: false
+      properties:
+        id: {type: string, pattern: '^([a-f0-9]{32})?$'}
+        revision: {type: integer, minimum: 0}
+        name: {type: string, maxLength: 80}
+        url: {type: string, format: uri, maxLength: 2048}
+        base_domain: {type: string, maxLength: 249}
+        enabled: {type: boolean}
+        discovery: {$ref: '#/components/schemas/PanelDiscoveryConfiguration'}
+        api_key: {type: string, maxLength: 1024, writeOnly: true}
+    PanelView:
+      type: object
+      required: [id, revision, name, url, base_domain, enabled, discovery, status, last_attempt_at, last_complete_discovery, credentials_configured]
+      properties:
+        id: {type: string}
+        revision: {type: integer, minimum: 0}
+        name: {type: string, maxLength: 80}
+        url: {type: string, format: uri}
+        base_domain: {type: string}
+        enabled: {type: boolean}
+        discovery: {$ref: '#/components/schemas/PanelDiscoveryConfiguration'}
+        status: {type: string, enum: [connection_verified, pending, complete, partial, failed, disabled]}
+        reason: {type: string}
+        last_attempt_at: {type: string, format: date-time}
+        last_complete_discovery: {type: string, format: date-time}
+        credentials_configured: {type: boolean}
+    PanelDiscoveryConfiguration:
+      type: object
+      required: [egg_ids, node_fallbacks]
+      properties:
+        egg_ids: {type: array, maxItems: 256, uniqueItems: true, items: {type: integer, minimum: 1}}
+        node_fallbacks: {type: object, maxProperties: 256, additionalProperties: {type: string, maxLength: 253}}
     Discovery:
       type: object
       required: [report, settings]
@@ -823,21 +1302,23 @@ components:
       type: object
       required: [id, revision, routes]
       properties:
+        status: {type: string, enum: [preview, applied, applied_with_recovery_warning]}
+        degraded: {type: boolean, description: Pelican discovery is incomplete and cached routes are retained.}
         id: {type: string}
         revision: {type: integer, minimum: 0}
         routes: {type: array, items: {$ref: '#/components/schemas/Route'}}
     Inventory: {type: object, required: [available, plan_available, refreshed_at, servers, routes], properties: {available: {type: boolean}, plan_available: {type: boolean}, refreshed_at: {type: string, format: date-time}, servers: {type: array, items: {$ref: '#/components/schemas/InventoryServer'}}, routes: {type: array, items: {$ref: '#/components/schemas/InventoryRoute'}}}}
-    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}, stale: {type: boolean}, discovery_at: {type: string, format: date-time}}}
+    InventoryServer: {type: object, required: [uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended, excluded, domain, aliases, routing_state, configuration_mode], properties: {panel_id: {type: string}, panel_name: {type: string}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, excluded: {type: [boolean, 'null'], description: Null if policy data could not be read.}, domain: {type: string}, aliases: {type: array, items: {type: string}}, routing_state: {type: string, enum: [planned, excluded, suspended, unknown]}, configuration_mode: {type: string, enum: [automatic, override, manual]}, stale: {type: boolean}, discovery_at: {type: string, format: date-time}}}
     InventoryRoute: {type: object, required: [server_uuid, server_name, hostname, backend_host, backend_port], properties: {server_uuid: {type: string}, server_name: {type: string}, hostname: {type: string}, backend_host: {type: string}, backend_port: {type: integer}}}
     Error: {type: object, required: [error], properties: {error: {type: string}}}
-    Readiness: {type: object, required: [ready, reason], properties: {ready: {type: boolean}, reason: {type: string, enum: [ready, setup_incomplete, reconciliation_pending, reconciliation_failed, status_unavailable]}}}
+    Readiness: {type: object, required: [ready, reason], properties: {ready: {type: boolean}, reason: {type: string, enum: [ready, setup_incomplete, reconciliation_pending, reconciliation_failed, recovery_required, status_unavailable]}}}
     SetupStatus: {type: object, required: [completed], properties: {completed: {type: boolean}}}
     SettingsRequest: {type: object, required: [pelican_url, pelican_secret_name, router_domain], properties: {pelican_url: {type: string}, pelican_secret_name: {type: string, description: "Bounded mounted-secret reference, not a credential value."}, router_domain: {type: string}}, additionalProperties: false}
     Build: {type: object, properties: {version: {type: string}, revision: {type: string}, built_at: {type: string}}}
     RouteChanges: {type: object, required: [desired, created, updated, deleted, changed], properties: {desired: {type: integer}, created: {type: integer}, updated: {type: integer}, deleted: {type: integer}, changed: {type: boolean}}}
-    Reconciliation: {type: object, properties: {in_progress: {type: boolean}, last_outcome: {type: [string, 'null'], enum: [not_configured, success, failure, null]}, last_started_at: {type: [string, 'null'], format: date-time}, last_completed_at: {type: [string, 'null'], format: date-time}, last_success_at: {type: [string, 'null'], format: date-time}, last_duration_ms: {type: integer}, consecutive_failures: {type: integer}, last_error: {type: [string, 'null']}, route_changes: {$ref: '#/components/schemas/RouteChanges'}}}
+    Reconciliation: {type: object, properties: {recovery_required: {type: boolean}, in_progress: {type: boolean}, last_outcome: {type: [string, 'null'], enum: [not_configured, success, failure, null]}, last_started_at: {type: [string, 'null'], format: date-time}, last_completed_at: {type: [string, 'null'], format: date-time}, last_success_at: {type: [string, 'null'], format: date-time}, last_duration_ms: {type: integer}, consecutive_failures: {type: integer}, last_error: {type: [string, 'null']}, route_changes: {$ref: '#/components/schemas/RouteChanges'}}}
     Status: {type: object, required: [build, setup_completed, ready, readiness_reason, reconciliation], properties: {build: {$ref: '#/components/schemas/Build'}, setup_completed: {type: boolean}, ready: {type: boolean}, readiness_reason: {type: string}, reconciliation: {$ref: '#/components/schemas/Reconciliation'}}}
-    Server: {type: object, required: [id, uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended], properties: {id: {type: integer}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, status: {type: [string, 'null']}}}
+    Server: {type: object, required: [id, uuid, identifier, name, node_id, egg_id, allocation_id, backend_ip, backend_port, suspended], properties: {panel_id: {type: string}, panel_name: {type: string}, base_domain: {type: string}, id: {type: integer}, uuid: {type: string}, identifier: {type: string}, name: {type: string}, node_id: {type: integer}, egg_id: {type: integer}, allocation_id: {type: integer}, backend_ip: {type: string}, backend_port: {type: integer}, suspended: {type: boolean}, status: {type: [string, 'null']}}}
     Backend: {type: object, required: [host, port], properties: {host: {type: string}, port: {type: integer}}}
     Route: {type: object, required: [server_id, hostname, backend], properties: {server_id: {type: string}, hostname: {type: string}, backend: {$ref: '#/components/schemas/Backend'}}}
     Servers: {type: object, required: [servers], properties: {servers: {type: array, items: {$ref: '#/components/schemas/Server'}}}}

@@ -1,0 +1,40 @@
+{{define "notifications"}}
+<div class="title-row"><h1>Notifications</h1></div>
+{{if not .Notifications.Available}}<p class="notice">Configure the notification destination policy and a separate credential keyring to enable webhook delivery.</p>{{end}}
+<div class="management-grid">
+{{range .Notifications.Channels}}
+<section class="card management-section">
+  <h2>{{if eq .ID "discord"}}Discord webhook{{else}}HTTP webhook{{end}}</h2>
+  {{if $.CanConfigure}}
+  <form class="notification-form" data-channel="{{.ID}}" data-revision="{{.Revision}}" autocomplete="off">
+    <fieldset {{if not $.Notifications.Available}}disabled{{end}}>
+      <label><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Enable delivery</label>
+      <label>New webhook URL <input type="password" data-credential disabled name="endpoint" autocomplete="new-password" maxlength="2048"
+        placeholder="{{if .CredentialConfigured}}Leave blank to retain the saved URL{{else}}https://{{end}}"></label>
+      <label>Delay, seconds <input type="number" name="delay" min="0" max="3600" required value="{{.DelaySeconds}}"></label>
+      <label>Cooldown, seconds <input type="number" name="cooldown" min="15" max="86400" required value="{{.CooldownSeconds}}"></label>
+      <fieldset><legend>Events</legend>
+      {{$selected := .Events}}
+      {{range notificationEvents}}
+      <label><input type="checkbox" name="event" value="{{.}}" {{if notificationSelected $selected .}}checked{{end}}> {{label (string .)}}</label>
+      {{end}}
+      </fieldset>
+      <div class="toolbar"><button type="submit" class="primary">Save webhook</button><button type="button" data-notification-test {{if not .CredentialConfigured}}disabled{{end}}>Send test</button></div>
+    </fieldset>
+    <p role="status"></p>
+  </form>
+  {{else}}
+  <dl><dt>Delivery</dt><dd>{{if .Enabled}}Enabled{{else}}Disabled{{end}}</dd><dt>Credential</dt><dd>{{if .CredentialConfigured}}Configured{{else}}Unconfigured{{end}}</dd>
+  <dt>Events</dt><dd>{{range .Events}}{{label (string .)}}<br>{{else}}None{{end}}</dd></dl>
+  {{end}}
+</section>
+{{end}}
+</div>
+<section class="card table-card">
+  <div class="card-heading"><h2>Delivery history</h2></div>
+  <table><thead><tr><th>Time</th><th>Channel</th><th>Event</th><th>Count</th><th>Outcome</th></tr></thead>
+  <tbody>{{range .Notifications.History}}
+    <tr><td data-label="Time">{{template "time" .At}}</td><td data-label="Channel">{{.Channel}}</td><td data-label="Event">{{label (string .Event)}}</td><td data-label="Count">{{.Count}}</td><td data-label="Outcome">{{label .Outcome}}</td></tr>
+  {{else}}<tr><td colspan="5">No deliveries recorded.</td></tr>{{end}}</tbody></table>
+</section>
+{{end}}
