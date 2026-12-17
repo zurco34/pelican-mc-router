@@ -1,10 +1,9 @@
 # Changelog
 
-## Next-generation candidate
+## v2.1.0
 
 - Retain authorized independent manual edits when the primary panel connection cannot initialize. Preserve fresh monitoring samples across incomplete scans.
 - Require a secure browser context for every credential field and add an optional interactive Compose installation helper.
-
 - Commit managed server changes and recovery snapshots atomically. Record pending route writes and persist a recovery warning after interrupted or unsuccessful compensation.
 - Allow validated independent manual changes during Pelican outages when compatible cached inventory is available. Keep unrelated routes and prevent duplicate browser retries through stable registration identities.
 - Rotate monitoring across large inventories and time-limited scans.
@@ -17,6 +16,7 @@
 - Group management navigation by task, refine mobile controls and clarify setup progress and related settings.
 - Omit arbitrary Minecraft version banners from public status. Exclude local secrets and SQLite files from build contexts.
 - Pin CI actions and container base manifests, add scheduled Go vulnerability scanning and dependency update PRs, and exercise mobile navigation and appearance in Firefox.
+- Preserve `/api/v1`. Upgrades from v2.0.0 apply migrations 0012–0018. See [release notes and rollback instructions](docs/releases/v2.1.0.md).
 
 ## v2.0.0
 

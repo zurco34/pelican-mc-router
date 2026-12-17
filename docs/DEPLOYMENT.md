@@ -5,7 +5,7 @@ This guide deploys Pelican MC Router with the default and recommended
 
 ## Management interface and installation order
 
-Use the pinned v2.0.0 image and deployment files from the v2.0.0 tag. Configure
+Use the pinned v2.1.0 image and deployment files from the v2.1.0 tag. Configure
 mounted secrets, OIDC and narrow panel network policy before activation. Open
 `/setup` on the private management origin, test connections, preview and confirm
 initial setup. Provision SSO before activation; every setup path locks afterward.
@@ -19,7 +19,7 @@ Activity, Settings and About. Appearance persists at the same scheme/host/port;
 blocked site storage supports current-page selection. Views read cached data.
 Desired routes, backend observations and Minecraft availability remain separate.
 See [configuration](CONFIGURATION.md), [administration](MANAGEMENT.md),
-[troubleshooting](TROUBLESHOOTING.md) and [v2 release notes](releases/v2.0.0.md).
+[troubleshooting](TROUBLESHOOTING.md) and [v2.1.0 release notes](releases/v2.1.0.md).
 
 ## Architecture
 
@@ -74,7 +74,7 @@ A wildcard DNS record is recommended:
 Clone the repository and enter its directory:
 
 ```bash
-git clone --branch v2.0.0 https://github.com/zurco34/pelican-mc-router.git
+git clone --branch v2.1.0 https://github.com/zurco34/pelican-mc-router.git
 cd pelican-mc-router
 ```
 
@@ -124,7 +124,7 @@ PELICAN_MC_ROUTER_DASHBOARD_AUTH_REQUIRED_ROLE=viewer
 PELICAN_MC_ROUTER_DASHBOARD_AUTH_OPERATOR_ROLE=operator
 
 MC_ROUTER_IMAGE=docker.io/itzg/mc-router:1.44.0
-PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.0.0
+PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.1.0
 ```
 
 The `.env` file is ignored by Git and must not be committed.
@@ -435,7 +435,7 @@ them before a restore:
 
 ```bash
 # Use the current verified recovery utility, including before a v1.1.0 upgrade.
-recovery_image=ghcr.io/zurco34/pelican-mc-router:2.0.0
+recovery_image=ghcr.io/zurco34/pelican-mc-router:2.1.0
 docker pull "$recovery_image"
 container_id="$(docker compose ps -q pelican-mc-router)"
 volume_name="$(docker inspect "$container_id" --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}')"
@@ -578,14 +578,14 @@ configuration changes rather than overwriting them):
 
 ```bash
 git fetch --tags origin
-git switch --detach v2.0.0
+git switch --detach v2.1.0
 ```
 
 Update the pinned Pelican MC Router image in `.env` to the desired release. For
 example:
 
 ```dotenv
-PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.0.0
+PELICAN_MC_ROUTER_IMAGE=ghcr.io/zurco34/pelican-mc-router:2.1.0
 ```
 
 Change the tag to the exact release being installed.

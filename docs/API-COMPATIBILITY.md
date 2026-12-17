@@ -28,7 +28,7 @@ are rejected rather than silently applied. SQLite schema versions are separate
 forward-only migration filenames. Neither API nor export version authorizes an
 in-place database downgrade. See the v1.1.0-to-v2.0.0 migration notes.
 
-## Next-generation candidate
+## Product v2.1.0
 
 The primary panel continues using existing server IDs and policy revisions.
 Additional panels return stable panel-scoped IDs. Inventory and discovery

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pelican MC Router API
-  version: 2.0.0
+  version: 2.1.0
   description: >-
     Stable v1 management API. Credentials and raw backend diagnostics are never returned.
     Browser mutations require X-Pelican-MC-Router-CSRF=1 and same-origin browser
