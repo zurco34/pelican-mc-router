@@ -7,6 +7,12 @@ service discovers Pelican servers, stores configuration in SQLite and reconciles
 routes into **mc-router** or **Infrared**. Minecraft traffic passes through the
 selected proxy; this application manages its configuration.
 
+## v2.2.0 candidate
+
+The development branch adds multi-provider DNS management and opt-in Minecraft
+DNS automation. See the [provider capability matrix, configuration and screenshots](docs/DNS-MANAGEMENT.md).
+The production installation instructions below continue to target v2.1.0.
+
 ## v2.1.0
 
 - Connect up to five Pelican panels and filter the combined server inventory.

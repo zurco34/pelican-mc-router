@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2.0 candidate
+
+- Add multiple DNS accounts and authorized zones, provider-specific credentials, rotation, previews, live inventories and synchronization activity.
+- Add DNS integrations for Domeneshop, Porkbun, GoDaddy, Namecheap, DigitalOcean, Hetzner, OVHcloud, deSEC, Amazon Route 53, Google Cloud DNS and Microsoft Azure DNS.
+- Restrict providers to read-only where bulk edits or unsafe record-set replacement could change unrelated DNS.
+- Add opt-in Minecraft DNS automation using explicit public ingress, external DDNS, existing wildcards or deployment-managed dynamic addresses.
+- Preserve Cloudflare ciphertext and ownership through migration 0019. Keep legacy default-scope API behavior.
+- Verify DNS changes through provider readback. Preserve managed DNS during upstream discovery failures. [Provider guide and rollback](docs/DNS-MANAGEMENT.md)
+
 ## v2.1.0
 
 - Retain authorized independent manual edits when the primary panel connection cannot initialize. Preserve fresh monitoring samples across incomplete scans.

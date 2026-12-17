@@ -24,3 +24,37 @@ The Cloudflare marker and the existing encrypted token are kept in the migrated
 account. APIs that return a durable record ID can use it with a fingerprint of
 the last confirmed record. A record found after an unconfirmed create is
 treated as uncertain even if its values match the desired record.
+
+## Implementation checklist
+
+- [x] Preserve the v2.1.0 baseline and keep the candidate on its own branch.
+- [x] Dispatch provider operations through one DNS service. Scope credentials,
+  rate limits, zone authorization and ownership independently.
+- [x] Test v2.1.0 Cloudflare migration and exact ciphertext preservation.
+  Verify backup, restore, old-binary schema refusal and rollback.
+- [x] Exercise all twelve provider adapters with synthetic fixtures.
+  Test individual record preflights, protected resource record sets,
+  loss of acknowledgement and delayed provider readback.
+- [x] Restrict Namecheap, Hetzner, OVHcloud and deSEC to read-only. Explain
+  each reason in the dashboard and provider guide.
+- [x] Add account testing, credential rotation, domain selection, records,
+  filtering, preview and activity to the DNS dashboard.
+- [x] Verify opt-in Minecraft DNS using configured public ingress, multi-panel
+  routes, CNAME targets, wildcards, SRV and dynamic address file input.
+  Pause automatic changes during incomplete discovery.
+- [x] Verify authorization, CSRF, secure browser fields, redaction, fixed
+  outbound provider origins and pagination constraints.
+- [x] Run Go module verification, tests, race tests, vet, build and dependency
+  vulnerability scan. Validate Compose and test actual mc-router and Infrared.
+- [x] Run Chromium and full Firefox management workflows with axe. Capture
+  light, dark and mobile screenshots using synthetic data.
+- [x] Update setup, configuration, architecture, threat model, OpenAPI,
+  migration, rollback, troubleshooting and the candidate release notes.
+- [x] Open [draft PR #142](https://github.com/zurco34/pelican-mc-router/pull/142).
+  Check the PR's current commit for CI results and platform validation.
+- [ ] Owner reviews the candidate and its fixture-only provider verification
+  before release authorization.
+
+Integration testing does not use live DNS accounts. Changing routing or DNS
+provider configuration in a running production installation requires the
+deployment's normal change controls and release approval.

@@ -157,11 +157,16 @@ event types and bounded counts, and a durable queue applies grouping and
 cooldowns. Retries after an ambiguous remote response can still duplicate a
 notification. Webhook history stores sanitized outcomes.
 
-DNS automation is disabled by default and connects to the fixed Cloudflare API
-through an authorized, pinned transport. Preview performs reads. The controller
-uses a durable ownership record, provider record ID and ownership comment when
-mutating records. Provider tokens need access only to the managed zones. Keep
-one writer for records managed by the controller.
+DNS automation starts disabled and connects only to each adapter's fixed
+provider and identity endpoints. The network policy pins approved addresses
+and enforces TLS without redirects or environment proxies. The vault binds
+credentials to their provider and account. The migrated default Cloudflare
+ciphertext keeps its existing vault scope. DNS mutations require operator
+authorization, browser CSRF and secure credential entry. Provider results
+contain credential-free operational states. The DNS worker validates record
+ownership and never uses bulk zone replacement. The record read model
+omits external infrastructure values. Some providers lack conditional
+record mutation, so run one writer per owned record. [DNS security boundaries](DNS-MANAGEMENT.md#ownership-drift-and-interrupted-operations)
 
 Public status is disabled by default. The data path reads a separate cached
 projection of explicitly selected route hostnames and operator-provided display
