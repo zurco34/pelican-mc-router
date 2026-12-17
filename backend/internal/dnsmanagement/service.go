@@ -303,6 +303,9 @@ func (s *Service) inspect(ctx context.Context, p Provider, doc Document, marker 
 	}
 	for i := range records {
 		records[i].Name = normalized(records[i].Name)
+		if records[i].Name != doc.ZoneName && !strings.HasSuffix(records[i].Name, "."+doc.ZoneName) {
+			return nil, ErrUnavailable
+		}
 	}
 	owned, err := s.ownership(ctx, doc)
 	if err != nil {

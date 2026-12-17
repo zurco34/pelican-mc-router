@@ -183,7 +183,12 @@ func (s *Service) RemoveAccount(ctx context.Context, id string, revision int64) 
 	defer s.leave()
 	result, err := s.db.ExecContext(ctx, `DELETE FROM dns_accounts WHERE id=? AND revision=? AND
  NOT EXISTS(SELECT 1 FROM dns_scopes WHERE account=?)`, id, revision, id)
-	return changedOne(result, err)
+	if err := changedOne(result, err); err != nil {
+		return err
+	}
+	delete(s.blockedUntil, id)
+	delete(s.backoff, id)
+	return nil
 }
 
 func (s *Service) RemoveScope(ctx context.Context, id string, revision int64) error {
